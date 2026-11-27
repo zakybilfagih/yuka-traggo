@@ -36,3 +36,7 @@ let device_expired ~now (d : device) =
   match d.type_ with
   | No_expiry -> false
   | t -> d.active_at < now -. Float.of_int (device_seconds t)
+
+(** A tag definition (model/tagdefinition.go). [usages]: how many tags of
+    the user's time spans have this key, as tag/get.go counts them. *)
+type tag = { key : string; color : string; usages : int }

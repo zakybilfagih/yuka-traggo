@@ -197,3 +197,124 @@ let update_user (u : Model.user) =
 (** Deletes the user; the foreign keys delete its devices, time spans,
     tags and dashboards, as Traggo's. *)
 let delete_user id = use (fun (module C : Caqti_lwt.CONNECTION) -> C.exec q_delete_user id)
+
+(* Tag definitions (tag/*.go) *)
+
+module G = struct
+  let tag =
+    let open Caqti_type in
+    product (fun key color usages : Model.tag -> { key; color; usages })
+    @@ proj string (fun (t : Model.tag) -> t.key)
+    @@ proj string (fun (t : Model.tag) -> t.color)
+    @@ proj int (fun (t : Model.tag) -> t.usages)
+    @@ proj_end
+end
+
+let spans_of_user = "SELECT id FROM time_spans WHERE user_id = ?"
+
+(* tag/get.go: the usages are a count of time_span_tags, most used first. *)
+let q_tags_of_user =
+  (T.(t2 int int) ->* G.tag)
+    ("SELECT key, color, (SELECT COUNT(*) FROM time_span_tags WHERE time_span_id IN (" ^ spans_of_user
+   ^ ") AND time_span_tags.key = tag_definitions.key) AS usages FROM tag_definitions WHERE user_id = ? ORDER BY usages DESC")
+
+let q_tag_by_key =
+  (T.(t2 int string) ->? G.tag) "SELECT key, color, 0 FROM tag_definitions WHERE user_id = ? AND key = ?"
+
+let q_insert_tag = (T.(t3 string int string) ->. T.unit) "INSERT INTO tag_definitions (key, user_id, color) VALUES (?, ?, ?)"
+
+let q_update_tag =
+  (T.(t4 string string int string) ->. T.unit) "UPDATE tag_definitions SET key = ?, color = ? WHERE user_id = ? AND key = ?"
+
+let q_rename_span_tags =
+  (T.(t3 string int string) ->. T.unit)
+    ("UPDATE time_span_tags SET key = ? WHERE time_span_id IN (" ^ spans_of_user ^ ") AND key = ?")
+
+let q_delete_span_tags =
+  (T.(t2 int string) ->. T.unit) ("DELETE FROM time_span_tags WHERE time_span_id IN (" ^ spans_of_user ^ ") AND key = ?")
+
+let q_delete_tag = (T.(t2 int string) ->. T.unit) "DELETE FROM tag_definitions WHERE user_id = ? AND key = ?"
+
+(* The dashboard entries whose keys may name the tag: Traggo's three LIKEs,
+   which also match a key that contains it. *)
+let q_entries_using =
+  (T.(t4 int string string string) ->* T.(t4 int string string string))
+    "SELECT dashboard_entries.id, dashboard_entries.keys, dashboards.name, dashboard_entries.title FROM dashboard_entries INNER JOIN dashboards ON dashboard_entries.dashboard_id = dashboards.id WHERE dashboards.user_id = ? AND (keys LIKE ? OR keys LIKE ? OR keys LIKE ?)"
+
+let q_set_entry_keys = (T.(t2 string int) ->. T.unit) "UPDATE dashboard_entries SET keys = ? WHERE id = ?"
+
+let entries_using (module C : Caqti_lwt.CONNECTION) ~user_id key =
+  C.collect_list q_entries_using (user_id, "%" ^ key, "%" ^ key ^ "%", key ^ "%")
+
+let tags_of_user user_id = use (fun (module C : Caqti_lwt.CONNECTION) -> C.collect_list q_tags_of_user (user_id, user_id))
+let tag_by_key ~user_id key = use (fun (module C : Caqti_lwt.CONNECTION) -> C.find_opt q_tag_by_key (user_id, key))
+
+(** tag/create.go; the key is stored in lower case. *)
+let create_tag ~user_id ~key ~color : (Model.tag, string) result Lwt.t =
+  let key = String.lowercase_ascii key in
+  if String.trim key = "" then Lwt.return (Error "tag must not be empty")
+  else if String.contains key ' ' then Lwt.return (Error "tag must not contain spaces")
+  else
+    Lwt.bind (tag_by_key ~user_id key) (function
+      | Some _ -> Lwt.return (Error (Printf.sprintf "tag with key '%s' does already exist" key))
+      | None ->
+          Lwt.map (fun () -> Ok { Model.key; color; usages = 0 })
+            (use (fun (module C : Caqti_lwt.CONNECTION) -> C.exec q_insert_tag (key, user_id, color))))
+
+let ( let*? ) = Lwt_result.bind
+
+(** tag/update.go: a new key renames the tag in the user's time spans and in
+    the keys of their dashboard entries. As Traggo, the key is stored in
+    lower case. Traggo lets a rename take an empty key or one that exists;
+    those are refused here. *)
+let update_tag ~user_id ~key ~new_key ~color : (unit, string) result Lwt.t =
+  let new_key = String.lowercase_ascii new_key in
+  Lwt.bind (tag_by_key ~user_id key) (function
+    | None -> Lwt.return (Error (Printf.sprintf "tag with key '%s' does not exist" key))
+    | Some _ when new_key <> String.lowercase_ascii key && String.contains new_key ' ' ->
+        Lwt.return (Error "tag must not contain spaces")
+    | Some _ when String.trim new_key = "" -> Lwt.return (Error "tag must not be empty")
+    | Some _ ->
+        Lwt.bind (if new_key = String.lowercase_ascii key then Lwt.return None else tag_by_key ~user_id new_key) (function
+          | Some _ -> Lwt.return (Error (Printf.sprintf "tag with key '%s' does already exist" new_key))
+          | None ->
+              Lwt.map Result.ok
+                (use (fun (module C : Caqti_lwt.CONNECTION) ->
+                     C.with_transaction (fun () ->
+                         let*? () =
+                           if new_key = key then Lwt_result.return ()
+                           else
+                             let*? () = C.exec q_rename_span_tags (new_key, user_id, key) in
+                             let*? entries = entries_using (module C) ~user_id key in
+                             Lwt_list.fold_left_s
+                               (fun acc (id, keys, _, _) ->
+                                 match acc with
+                                 | Error _ -> Lwt.return acc
+                                 | Ok () ->
+                                     let keys = String.split_on_char ',' keys |> List.map (fun k -> if k = key then new_key else k) in
+                                     C.exec q_set_entry_keys (String.concat "," keys, id))
+                               (Ok ()) entries
+                         in
+                         C.exec q_update_tag (new_key, color, user_id, key))))))
+
+(** tag/remove.go: refused while a dashboard entry uses the tag; else the
+    definition and the tags of the user's time spans with this key go. *)
+let delete_tag ~user_id key : (unit, string) result Lwt.t =
+  Lwt.bind (tag_by_key ~user_id key) (function
+    | None -> Lwt.return (Error (Printf.sprintf "tag with key '%s' does not exist" key))
+    | Some _ ->
+        use (fun (module C : Caqti_lwt.CONNECTION) ->
+            Lwt.bind (entries_using (module C) ~user_id key) (function
+              | Error e -> Lwt.return (Error e)
+              | Ok ((_, _, dashboard, title) :: _) ->
+                  Lwt.return
+                    (Ok
+                       (Error
+                          (Printf.sprintf
+                             "tag '%s' is used in dashboard '%s' entry '%s', remove this reference before deleting the tag" key
+                             dashboard title)))
+              | Ok [] ->
+                  Lwt_result.map Result.ok
+                    (C.with_transaction (fun () ->
+                         let*? () = C.exec q_delete_tag (user_id, key) in
+                         C.exec q_delete_span_tags (user_id, key))))))

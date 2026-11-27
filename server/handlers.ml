@@ -110,3 +110,31 @@ let user_delete req ~id =
          match u with
          | None -> Lwt.return (redirect (Ui.with_alert users_page (Printf.sprintf "user with id %d does not exist" id)))
          | Some u -> Lwt.map (fun () -> redirect users_page) (Db.delete_user u.id)))
+
+(* Tags: tag/create.go, update.go, remove.go *)
+
+let tags_page = "/user/tags"
+
+let tag_create req =
+  Ui.posted req (fun s fields ->
+      Ui.lwt
+        (Lwt.map
+           (function
+             | Ok _ -> redirect tags_page
+             | Error m -> redirect (Ui.with_alert "/user/tags/new" m))
+           (Db.create_tag ~user_id:s.user.id ~key:(Ui.field fields "key") ~color:(Ui.field fields "color"))))
+
+let tag_update req ~key =
+  Ui.posted req (fun s fields ->
+      let new_key = match List.assoc_opt "key" fields with Some k -> k | None -> key in
+      Ui.lwt
+        (Lwt.map
+           (function Ok () -> redirect tags_page | Error m -> redirect (Ui.with_alert tags_page m))
+           (Db.update_tag ~user_id:s.user.id ~key ~new_key ~color:(Ui.field fields "color"))))
+
+let tag_delete req ~key =
+  Ui.posted req (fun s _ ->
+      Ui.lwt
+        (Lwt.map
+           (function Ok () -> redirect tags_page | Error m -> redirect (Ui.with_alert tags_page m))
+           (Db.delete_tag ~user_id:s.user.id key)))

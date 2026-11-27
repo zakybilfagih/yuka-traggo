@@ -127,6 +127,57 @@ let test_user_delete () =
   Alcotest.(check (list (pair string bool))) "users" [ ("renamed", false) ]
     (List.map (fun (x : Model.user) -> (x.name, x.admin)) (run (Db.users ())))
 
+let exec sql = run (Db.use (fun (module C : Caqti_lwt.CONNECTION) -> C.exec ((Caqti_type.unit ->. Caqti_type.unit) sql) ()))
+
+(* tag/*.go: usages, lower-case keys, duplicates, rename carried into time
+   spans and dashboard entries, delete refused while a dashboard uses it. *)
+let test_tags () =
+  run (Db.connect (temp_db ()));
+  let u = run (Db.create_user ~name:"t" ~pass:"" ~admin:false) in
+  let other = run (Db.create_user ~name:"o" ~pass:"" ~admin:false) in
+  let ok = function Ok x -> x | Error e -> Alcotest.fail e in
+  ignore (ok (run (Db.create_tag ~user_id:u.id ~key:"Project" ~color:"#e6b3b3")));
+  ignore (ok (run (Db.create_tag ~user_id:u.id ~key:"type" ~color:"#3f51b5")));
+  ignore (ok (run (Db.create_tag ~user_id:other.id ~key:"project" ~color:"#000000")));
+  Alcotest.(check bool) "duplicate refused" true (Result.is_error (run (Db.create_tag ~user_id:u.id ~key:"project" ~color:"#fff")));
+  Alcotest.(check bool) "space refused" true (Result.is_error (run (Db.create_tag ~user_id:u.id ~key:"a b" ~color:"#fff")));
+  Alcotest.(check bool) "empty refused" true (Result.is_error (run (Db.create_tag ~user_id:u.id ~key:" " ~color:"#fff")));
+  exec (Printf.sprintf "INSERT INTO time_spans (id, user_id, note) VALUES (1, %d, ''), (2, %d, ''), (3, %d, '')" u.id u.id other.id);
+  exec "INSERT INTO time_span_tags VALUES (1, 'project', 'a'), (1, 'type', 'x'), (2, 'project', 'b'), (3, 'project', 'c')";
+  let tags () = List.map (fun (t : Model.tag) -> (t.key, t.usages)) (run (Db.tags_of_user u.id)) in
+  Alcotest.(check (list (pair string int))) "usages, most first, own spans only" [ ("project", 2); ("type", 1) ] (tags ());
+  exec (Printf.sprintf "INSERT INTO dashboards (id, user_id, name) VALUES (1, %d, 'Work')" u.id);
+  exec "INSERT INTO dashboard_entries (id, dashboard_id, title, keys) VALUES (1, 1, 'Weekly', 'type,project')";
+  ok (run (Db.update_tag ~user_id:u.id ~key:"project" ~new_key:"Proj" ~color:"#111111"));
+  Alcotest.(check (list (pair string int))) "renamed" [ ("proj", 2); ("type", 1) ] (tags ());
+  let q = (Caqti_type.unit ->* Caqti_type.string) "SELECT key FROM time_span_tags WHERE time_span_id = 3" in
+  Alcotest.(check (list string)) "other user's spans untouched" [ "project" ]
+    (run (Db.use (fun (module C : Caqti_lwt.CONNECTION) -> C.collect_list q ())));
+  let q = (Caqti_type.unit ->! Caqti_type.string) "SELECT keys FROM dashboard_entries WHERE id = 1" in
+  Alcotest.(check string) "entry keys renamed" "type,proj" (run (Db.use (fun (module C : Caqti_lwt.CONNECTION) -> C.find q ())));
+  Alcotest.(check bool) "rename onto existing refused" true
+    (Result.is_error (run (Db.update_tag ~user_id:u.id ~key:"proj" ~new_key:"type" ~color:"#111111")));
+  (match run (Db.delete_tag ~user_id:u.id "type") with
+  | Error m -> Alcotest.(check string) "used" "tag 'type' is used in dashboard 'Work' entry 'Weekly', remove this reference before deleting the tag" m
+  | Ok () -> Alcotest.fail "deleted a tag a dashboard uses");
+  exec "DELETE FROM dashboard_entries";
+  ok (run (Db.delete_tag ~user_id:u.id "type"));
+  Alcotest.(check (list (pair string int))) "deleted with its span tags" [ ("proj", 2) ] (tags ());
+  let q = (Caqti_type.unit ->! Caqti_type.int) "SELECT COUNT(*) FROM time_span_tags WHERE key = 'type'" in
+  Alcotest.(check int) "no span tag left" 0 (run (Db.use (fun (module C : Caqti_lwt.CONNECTION) -> C.find q ())))
+
+(* TagChip's text color, checked against the npm get-best-contrast-color,
+   and the colors of SliderPicker. *)
+let test_color () =
+  let open App_shared in
+  List.iter
+    (fun (c, expected) -> Alcotest.(check string) c expected (Color.text_on c))
+    [ ("#e6b3b3", "#000"); ("#3f51b5", "#fff"); ("#4caf50", "#000"); ("#777777", "#000"); ("#000000", "#fff"); ("#ffffff", "#000") ];
+  Alcotest.(check string) "hsl red" "#ff0000" (Color.hex_of_hsl 0. 1. 0.5);
+  Alcotest.(check string) "hsl blue" "#0000ff" (Color.hex_of_hsl 240. 1. 0.5);
+  Alcotest.(check (float 0.5)) "hue of blue" 240. (Color.hue "#0000ff");
+  Alcotest.(check (float 0.5)) "hue of #e6b3b3" 0. (Color.hue "#e6b3b3")
+
 let test_dotenv () =
   Alcotest.(check (list (pair string string)))
     "parsed"
@@ -159,7 +210,9 @@ let () =
       ("db", [ Alcotest.test_case "schema" `Quick test_schema; Alcotest.test_case "default user" `Quick test_default_user;
           Alcotest.test_case "devices" `Quick test_devices;
           Alcotest.test_case "device expiry" `Quick test_expiry;
-          Alcotest.test_case "user delete" `Quick test_user_delete ]);
+          Alcotest.test_case "user delete" `Quick test_user_delete;
+          Alcotest.test_case "tags" `Quick test_tags ]);
+      ("color", [ Alcotest.test_case "chip and picker" `Quick test_color ]);
       ("relative time", [ Alcotest.test_case "fromNow" `Quick test_relative_time ]);
       ("sqltime", [ Alcotest.test_case "go-sqlite3" `Quick test_sqltime ]);
       ("password", [ Alcotest.test_case "bcrypt" `Quick test_password ]);

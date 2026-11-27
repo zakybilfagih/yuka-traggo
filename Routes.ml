@@ -21,13 +21,19 @@ let routes =
       Router.post User_create ~path:"/ui/users" ~handler:Handlers.user_create;
       Router.post User_update ~path:"/ui/users/:id<int>" ~handler:Handlers.user_update;
       Router.post User_delete ~path:"/ui/users/:id<int>/delete" ~handler:Handlers.user_delete;
+      Router.post Tag_create ~path:"/ui/tags" ~handler:Handlers.tag_create;
+      Router.post Tag_update ~path:"/ui/tags/:key<string>" ~handler:Handlers.tag_update;
+      Router.post Tag_delete ~path:"/ui/tags/:key<string>/delete" ~handler:Handlers.tag_delete;
       Router.redirect ~path:"/" ~to_:(Temporary "/timesheet/list");
       Router.group ~path:"/" ~loader:Loaders.session ~layout:shell ~search:{ alert = optional string }
         [
           Router.route Timesheet_list ~path:"/timesheet/list" ~page:timesheet_list;
           Router.route Timesheet_calendar ~path:"/timesheet/calendar" ~page:timesheet_calendar;
           Router.route Dashboards ~path:"/dashboards" ~page:dashboards;
-          Router.route Tags ~path:"/user/tags" ~page:tags;
+          Router.route Tags ~path:"/user/tags" ~page:Pages.tags ~loader:Loaders.tags ~search:{ edit = optional string };
+          Router.route Tag_new ~path:"/user/tags/new" ~page:tag_new ?overlay:tag_new_dialog;
+          Router.route Tag_remove ~path:"/user/tags/:key<string>/delete" ~page:tag_remove ?overlay:tag_remove_dialog
+            ~loader:Loaders.tag;
           Router.route Devices ~path:"/user/devices" ~page:Pages.devices ~loader:Loaders.devices
             ~search:{ edit = optional int; reveal = optional string };
           Router.route Device_new ~path:"/user/devices/new" ~page:device_new ?overlay:device_new_dialog;

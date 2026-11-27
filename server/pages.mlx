@@ -43,7 +43,6 @@ let todo ~title ~stage =
 let timesheet_list ~session:_ ~alert:_ () = todo ~title:"The time span list" ~stage:5
 let timesheet_calendar ~session:_ ~alert:_ () = todo ~title:"The calendar" ~stage:6
 let dashboards ~session:_ ~alert:_ () = todo ~title:"Dashboards" ~stage:8
-let tags ~session:_ ~alert:_ () = todo ~title:"Tags" ~stage:4
 let settings ~session:_ ~alert:_ () = todo ~title:"Settings" ~stage:7
 
 (* devices/typeutils.ts *)
@@ -280,6 +279,85 @@ let user_remove_view frame ~session ~(user : Traggo_core.Model.user option) ~id 
 
 let user_remove ~session ~user ~id ~alert () = user_remove_view Page ~session ~user ~id ~alert
 let user_remove_dialog ~session ~user ~id ~alert () = user_remove_view Overlay ~session ~user ~id ~alert
+
+(* common/TagChip.tsx: the background is the tag's color, the text white
+   or black, whichever contrasts more. *)
+let tag_chip ~label ~color =
+  <span class_="chip" style=("background:" ^ color ^ ";color:" ^ Color.text_on color)>(Yuka.text label)</span>
+
+(* tag/TagPage.tsx: editing a row is ?edit=KEY. *)
+let tags ~session:_ ~(tags : Traggo_core.Model.tag list) ~edit ~alert () =
+  Yuka.Server.page ~title:"Tags - traggo" (fun () ->
+      let row (t : Traggo_core.Model.tag) =
+        let edited = edit = Some t.key in
+        let form = "tag-" ^ t.key in
+        <tr>
+          <td>(if edited then input ~form ~name:"key" ~label:"Key" ~value:t.key ~autofocus:true () else Yuka.text t.key)</td>
+          <td class_="color-cell">
+            (if edited then <Yuka.Client><Color_picker color=t.color form=(Some form) /></Yuka.Client>
+             else tag_chip ~label:t.color ~color:t.color)
+          </td>
+          <td class_="number">(Yuka.text (string_of_int t.usages))</td>
+          <td class_="actions">
+            (if edited then
+               Yuka.fragment
+                 [
+                   <form id=form method_=`post action=(Routes.tag_update ~key:t.key ()) class_="inline-form" autocomplete="off" />;
+                   icon_submit ~form ~title:"Save" Icons.done_;
+                   icon_link ~title:"Cancel" (Routes.tags ()) Icons.close;
+                 ]
+             else
+               Yuka.fragment
+                 [
+                   icon_link ~title:"Edit" (Routes.tags ~edit:t.key ()) Icons.edit;
+                   icon_link ~title:"Delete" (Routes.tag_remove ~key:t.key ()) Icons.delete;
+                 ])
+          </td>
+        </tr>
+      in
+      <div class_="paper page-paper">
+        (alert_view alert)
+        <a class_="button outlined small full" href=(Routes.tag_new ())>"Create Tag"</a>
+        <div class_="table-scroll">
+          <table class_="table">
+            <thead>
+              <tr><th>"Key"</th><th>"Color"</th><th class_="number usages-head">"Usages"</th><th class_="actions-head" /></tr>
+            </thead>
+            <tbody>(Yuka.fragment (List.map row tags))</tbody>
+          </table>
+        </div>
+      </div>)
+
+(* tag/AddTagDialog.tsx, with its default color *)
+let tag_new_view frame ~session ~alert =
+  dialog frame ~session ~alert ~title:"Create Tag" ~back:(Routes.tags ()) (fun cancel ->
+      <form method_=`post action=(Routes.tag_create ()) autocomplete="off">
+        <label class_="standard-field"><span>"Name"</span>(input ~name:"key" ~label:"Name" ~autofocus:true ())</label>
+        <div class_="standard-field"><span>"Color"</span><Yuka.Client><Color_picker color="#e6b3b3" form=None /></Yuka.Client></div>
+        <div class_="dialog-actions">cancel <button type_=`submit class_="button text">"Create Tag"</button></div>
+      </form>)
+
+let tag_new ~session ~alert () = tag_new_view Page ~session ~alert
+let tag_new_dialog ~session ~alert () = tag_new_view Overlay ~session ~alert
+
+(* The ConfirmDialog of TagPage.tsx *)
+let tag_remove_view frame ~session ~(tag : Traggo_core.Model.tag option) ~key ~alert =
+  match tag with
+  | None ->
+      dialog frame ~session ~alert ~title:"Not found" ~back:(Routes.tags ()) (fun cancel ->
+          Yuka.fragment
+            [ <p class_="dialog-text">(Yuka.text (Printf.sprintf "tag with key '%s' does not exist" key))</p>; <div class_="dialog-actions">cancel</div> ])
+  | Some t ->
+      dialog ~cancel:"No" frame ~session ~alert ~title:("Delete Tag " ^ t.key) ~back:(Routes.tags ()) (fun cancel ->
+          <form method_=`post action=(Routes.tag_delete ~key:t.key ())>
+            <p class_="dialog-text">
+              <b>"This operation cannot be undone."</b> " Deleting the tag will remove all references in time spans."
+            </p>
+            <div class_="dialog-actions confirm-actions">cancel <button type_=`submit class_="button contained" autofocus=true>"Yes"</button></div>
+          </form>)
+
+let tag_remove ~session ~tag ~key ~alert () = tag_remove_view Page ~session ~tag ~key ~alert
+let tag_remove_dialog ~session ~tag ~key ~alert () = tag_remove_view Overlay ~session ~tag ~key ~alert
 
 (* Traggo's login/LoginPage.tsx and LoginForm.tsx. Its form is a GraphQL
    mutation; here it posts. *)
