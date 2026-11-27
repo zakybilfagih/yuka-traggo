@@ -44,6 +44,7 @@ let () =
   in
   let sessions = Yuka_server.sessions ~secure:!Ui.secure ~secret () in
   Ui.sessions := Some sessions;
+  Ui.pass_strength := config.pass_strength;
   let handler = Yuka_server.handler ~sessions yuka_config Yuka_routes.app in
   Lwt_main.run
     (let* () = Db.connect config.database_connection in

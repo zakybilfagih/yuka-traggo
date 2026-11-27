@@ -18,6 +18,9 @@ let routes =
       Router.post Device_create ~path:"/ui/devices" ~handler:Handlers.device_create;
       Router.post Device_update ~path:"/ui/devices/:id<int>" ~handler:Handlers.device_update;
       Router.post Device_delete ~path:"/ui/devices/:id<int>/delete" ~handler:Handlers.device_delete;
+      Router.post User_create ~path:"/ui/users" ~handler:Handlers.user_create;
+      Router.post User_update ~path:"/ui/users/:id<int>" ~handler:Handlers.user_update;
+      Router.post User_delete ~path:"/ui/users/:id<int>/delete" ~handler:Handlers.user_delete;
       Router.redirect ~path:"/" ~to_:(Temporary "/timesheet/list");
       Router.group ~path:"/" ~loader:Loaders.session ~layout:shell ~search:{ alert = optional string }
         [
@@ -29,6 +32,12 @@ let routes =
             ~search:{ edit = optional int; reveal = optional string };
           Router.route Device_new ~path:"/user/devices/new" ~page:device_new ?overlay:device_new_dialog;
           Router.route Settings ~path:"/user/settings" ~page:settings;
-          Router.route Users ~path:"/admin/users" ~page:users ~guard:Loaders.admin;
+          Router.group ~path:"/admin" ~guard:Loaders.admin
+            [
+              Router.route Users ~path:"/users" ~page:Pages.users ~loader:Loaders.users ~search:{ edit = optional int };
+              Router.route User_new ~path:"/users/new" ~page:user_new ?overlay:user_new_dialog;
+              Router.route User_remove ~path:"/users/:id<int>/delete" ~page:user_remove ?overlay:user_remove_dialog
+                ~loader:Loaders.user;
+            ];
         ];
     ]

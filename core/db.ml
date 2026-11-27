@@ -181,3 +181,19 @@ let delete_expired ~now =
   Lwt.bind (use (fun (module C : Caqti_lwt.CONNECTION) -> C.collect_list q_expiring_devices ())) (fun ds ->
       let expired = List.filter (Model.device_expired ~now) ds in
       Lwt.map (fun () -> List.length expired) (Lwt_list.iter_s (fun (d : Model.device) -> delete_device d.id) expired))
+
+(* Users, for the admin (user/*.go) *)
+
+(* user/get.go: gorm's Find, in the table's order. *)
+let q_users = (T.unit ->* T.user) "SELECT id, name, pass, admin FROM users ORDER BY id"
+let q_update_user = (T.(t4 string octets bool int) ->. T.unit) "UPDATE users SET name = ?, pass = ?, admin = ? WHERE id = ?"
+let q_delete_user = (T.int ->. T.unit) "DELETE FROM users WHERE id = ?"
+
+let users () = use (fun (module C : Caqti_lwt.CONNECTION) -> C.collect_list q_users ())
+
+let update_user (u : Model.user) =
+  use (fun (module C : Caqti_lwt.CONNECTION) -> C.exec q_update_user (u.name, u.pass, u.admin, u.id))
+
+(** Deletes the user; the foreign keys delete its devices, time spans,
+    tags and dashboards, as Traggo's. *)
+let delete_user id = use (fun (module C : Caqti_lwt.CONNECTION) -> C.exec q_delete_user id)

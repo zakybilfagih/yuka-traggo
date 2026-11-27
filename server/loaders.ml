@@ -27,3 +27,8 @@ let devices req =
   Yuka.Async.bind (Yuka_server.to_async (Ui.find req)) (function
     | None -> Yuka.Async.return (Error (Yuka.Server.Redirect { location = "/user/login"; kind = `See_other }))
     | Some (s : Ui.session) -> Yuka.Async.map Result.ok (Yuka_server.to_async (Traggo_core.Db.devices_of_user s.user.id)))
+
+let users (_ : Yuka.Server.request) = Yuka.Async.map Result.ok (Yuka_server.to_async (Traggo_core.Db.users ()))
+
+(* The user of a dialog route, [None] when it does not exist. *)
+let user (_ : Yuka.Server.request) ~id = Yuka.Async.map Result.ok (Yuka_server.to_async (Traggo_core.Db.user_by_id id))

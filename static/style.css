@@ -483,6 +483,15 @@ body {
 .dialog .standard-field { margin-bottom: 16px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 0; margin-right: -16px; }
 .dialog-actions .button { color: var(--primary); }
+/* UsersPage.tsx: at most 800px */
+.narrow-paper { max-width: 800px; }
+
+.checkbox { width: 18px; height: 18px; margin: 9px; accent-color: var(--primary); }
+.check-field { display: flex; align-items: center; gap: 2px; margin: 0 0 8px -9px; font-size: 1rem; text-align: left; }
+.dialog-text { margin: 0 0 16px; color: var(--muted); font-size: 1rem; line-height: 1.5; }
+.dialog-text b { color: var(--text); }
+.confirm-actions .button.contained { color: var(--on-primary); }
+.dialog { max-height: calc(100vh - 64px); overflow: auto; }
 .dialog-page { display: flex; justify-content: center; padding-top: 24px; }
 
 /* The bar of a client navigation */

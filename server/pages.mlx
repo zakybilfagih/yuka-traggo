@@ -45,7 +45,6 @@ let timesheet_calendar ~session:_ ~alert:_ () = todo ~title:"The calendar" ~stag
 let dashboards ~session:_ ~alert:_ () = todo ~title:"Dashboards" ~stage:8
 let tags ~session:_ ~alert:_ () = todo ~title:"Tags" ~stage:4
 let settings ~session:_ ~alert:_ () = todo ~title:"Settings" ~stage:7
-let users ~session:_ ~alert:_ () = todo ~title:"User management" ~stage:3
 
 (* devices/typeutils.ts *)
 let device_type_text = function
@@ -144,7 +143,7 @@ let devices ~(session : Ui.session) ~(devices : Traggo_core.Model.device list) ~
    direct load, or without JavaScript). The body gets the Cancel to place. *)
 type frame = Page | Overlay
 
-let dialog frame ~(session : Ui.session) ~alert ~title ~back body =
+let dialog ?(cancel = "Cancel") frame ~(session : Ui.session) ~alert ~title ~back body =
   Yuka.Server.page ~title:(title ^ " - traggo") (fun () ->
       let card cancel =
         <div class_="paper dialog" role=`dialog aria_modal=true aria_labelledby="dialog-title">
@@ -154,11 +153,11 @@ let dialog frame ~(session : Ui.session) ~alert ~title ~back body =
         </div>
       in
       match frame with
-      | Page -> <div class_="dialog-page">(card <a class_="button text" href=back>"Cancel"</a>)</div>
+      | Page -> <div class_="dialog-page">(card <a class_="button text" href=back>(Yuka.text cancel)</a>)</div>
       | Overlay ->
           <div class_=(theme_class session.theme ^ " overlay")>
-            <Yuka.Client><Overlay_close backdrop=true /></Yuka.Client>
-            (card <Yuka.Client><Overlay_close backdrop=false /></Yuka.Client>)
+            <Yuka.Client><Overlay_close backdrop=true label="" /></Yuka.Client>
+            (card <Yuka.Client><Overlay_close backdrop=false label=cancel /></Yuka.Client>)
           </div>)
 
 (* devices/AddDeviceDialog.tsx *)
@@ -178,6 +177,109 @@ let device_new_view frame ~session ~alert =
 
 let device_new ~session ~alert () = device_new_view Page ~session ~alert
 let device_new_dialog ~session ~alert () = device_new_view Overlay ~session ~alert
+
+let input ?form ?(type_ = "text") ?value ?placeholder ?(autofocus = false) ~name ~label () =
+  Yuka.element "input"
+    ([ Yuka.attr "name" name; Yuka.attr "type" type_; Yuka.attr "class" "standard-input"; Yuka.attr "aria-label" label ]
+    @ (match form with Some f -> [ Yuka.attr "form" f ] | None -> [])
+    @ (match value with Some v -> [ Yuka.attr "value" v ] | None -> [])
+    @ (match placeholder with Some p -> [ Yuka.attr "placeholder" p ] | None -> [])
+    @ if autofocus then [ Yuka.attr "autofocus" "" ] else [])
+    []
+
+let checkbox ?form ~name ~label ~checked () =
+  Yuka.element "input"
+    ([ Yuka.attr "type" "checkbox"; Yuka.attr "name" name; Yuka.attr "class" "checkbox"; Yuka.attr "aria-label" label ]
+    @ (match form with Some f -> [ Yuka.attr "form" f ] | None -> [])
+    @ if checked then [ Yuka.attr "checked" "" ] else [])
+    []
+
+(* user/UsersPage.tsx: editing a row is ?edit=ID, as on the Devices page;
+   Delete opens the confirm dialog of /admin/users/:id/delete. *)
+let users ~(session : Ui.session) ~(users : Traggo_core.Model.user list) ~edit ~alert () =
+  Yuka.Server.page ~title:"Users - traggo" (fun () ->
+      let row (u : Traggo_core.Model.user) =
+        let current = u.id = session.user.id in
+        let edited = edit = Some u.id in
+        let form = "user-" ^ string_of_int u.id in
+        <tr class_=(if current then "selected" else "")>
+          <td>(Yuka.text (string_of_int u.id))</td>
+          <td>
+            (if edited then input ~form ~name:"name" ~label:"Name" ~value:u.name ~autofocus:true ()
+             else Yuka.text (u.name ^ if current then " (current)" else ""))
+          </td>
+          <td>
+            (if edited then input ~form ~type_:"password" ~name:"pass" ~label:"Password" ~placeholder:"use old password" ()
+             else Yuka.text "********")
+          </td>
+          <td>
+            (if edited then checkbox ~form ~name:"admin" ~label:"Admin" ~checked:u.admin ()
+             else Yuka.text (if u.admin then "Yes" else "No"))
+          </td>
+          <td class_="actions">
+            (if edited then
+               Yuka.fragment
+                 [
+                   <form id=form method_=`post action=(Routes.user_update ~id:u.id ()) class_="inline-form" autocomplete="off" />;
+                   icon_submit ~form ~title:"Save" Icons.done_;
+                   icon_link ~title:"Cancel" (Routes.users ()) Icons.close;
+                 ]
+             else
+               Yuka.fragment
+                 [
+                   icon_link ~title:"Edit" (Routes.users ~edit:u.id ()) Icons.edit;
+                   icon_link ~title:"Delete" (Routes.user_remove ~id:u.id ()) Icons.delete;
+                 ])
+          </td>
+        </tr>
+      in
+      <div class_="paper page-paper narrow-paper">
+        (alert_view alert)
+        <a class_="button outlined small full" href=(Routes.user_new ())>"Create User"</a>
+        <div class_="table-scroll">
+          <table class_="table">
+            <thead>
+              <tr><th>"ID"</th><th>"Name"</th><th>"Password"</th><th>"Admin"</th><th class_="actions-head" /></tr>
+            </thead>
+            <tbody>(Yuka.fragment (List.map row users))</tbody>
+          </table>
+        </div>
+      </div>)
+
+(* user/AddUserDialog.tsx *)
+let user_new_view frame ~session ~alert =
+  dialog frame ~session ~alert ~title:"Create User" ~back:(Routes.users ()) (fun cancel ->
+      <form method_=`post action=(Routes.user_create ()) autocomplete="off">
+        <label class_="standard-field"><span>"Name"</span>(input ~name:"name" ~label:"Name" ~autofocus:true ())</label>
+        <label class_="standard-field"><span>"Password"</span>(input ~type_:"password" ~name:"pass" ~label:"Password" ())</label>
+        <label class_="check-field">(checkbox ~name:"admin" ~label:"Admin" ~checked:false ()) "Admin"</label>
+        <div class_="dialog-actions">cancel <button type_=`submit class_="button text">"Create User"</button></div>
+      </form>)
+
+let user_new ~session ~alert () = user_new_view Page ~session ~alert
+let user_new_dialog ~session ~alert () = user_new_view Overlay ~session ~alert
+
+(* common/ConfirmDialog.tsx, as UsersPage asks it: No, and Yes in the primary color. *)
+let user_remove_view frame ~session ~(user : Traggo_core.Model.user option) ~id ~alert =
+  match user with
+  | None ->
+      dialog frame ~session ~alert ~title:"Not found" ~back:(Routes.users ()) (fun cancel ->
+          Yuka.fragment
+            [ <p class_="dialog-text">(Yuka.text (Printf.sprintf "user with id %d does not exist" id))</p>; <div class_="dialog-actions">cancel</div> ])
+  | Some u ->
+      dialog ~cancel:"No" frame ~session ~alert
+        ~title:(Printf.sprintf "Are you sure you want to delete the user '%s'?" u.name)
+        ~back:(Routes.users ()) (fun cancel ->
+          <form method_=`post action=(Routes.user_delete ~id ())>
+            <p class_="dialog-text">
+              <b>"This operation cannot be undone."</b>
+              " Deleting the user includes deleting dashboards, time spans, tags and devices of that user."
+            </p>
+            <div class_="dialog-actions confirm-actions">cancel <button type_=`submit class_="button contained" autofocus=true>"Yes"</button></div>
+          </form>)
+
+let user_remove ~session ~user ~id ~alert () = user_remove_view Page ~session ~user ~id ~alert
+let user_remove_dialog ~session ~user ~id ~alert () = user_remove_view Overlay ~session ~user ~id ~alert
 
 (* Traggo's login/LoginPage.tsx and LoginForm.tsx. Its form is a GraphQL
    mutation; here it posts. *)

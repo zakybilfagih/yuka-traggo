@@ -65,3 +65,48 @@ let device_update req ~id =
 (* device/remove.go. Deleting the current device signs this browser out. *)
 let device_delete req ~id =
   Ui.posted req (fun s _ -> own_device s id (fun d -> Lwt.map (fun () -> redirect "/user/devices") (Db.delete_device d.id)))
+
+(* Users, for admins: user/create.go, update.go, remove.go *)
+
+let users_page = "/admin/users"
+
+(* user/create.go: a name that exists is refused. *)
+let user_create req =
+  Ui.posted_admin req (fun _ fields ->
+      let name = Ui.field fields "name" in
+      Ui.lwt
+        (let* existing = Db.user_by_name name in
+         match existing with
+         | Some _ -> Lwt.return (redirect (Ui.with_alert "/admin/users/new" (Printf.sprintf "user with name '%s' does already exist" name)))
+         | None ->
+             let pass = Password.create ~strength:!Ui.pass_strength (Ui.field fields "pass") in
+             let* _ = Db.create_user ~name ~pass ~admin:(Ui.field fields "admin" = "on") in
+             Lwt.return (redirect users_page)))
+
+(* user/update.go: an empty password keeps the old one (the web UI sends none).
+   Traggo leaves a taken name to the unique index, which fails the update; here
+   it is refused with a message. *)
+let user_update req ~id =
+  Ui.posted_admin req (fun _ fields ->
+      let name = Ui.field fields "name" in
+      Ui.lwt
+        (let* u = Db.user_by_id id in
+         let* taken = Db.user_by_name name in
+         match (u, taken) with
+         | None, _ -> Lwt.return (redirect (Ui.with_alert users_page (Printf.sprintf "user with id %d does not exist" id)))
+         | Some _, Some other when other.id <> id ->
+             Lwt.return (redirect (Ui.with_alert users_page (Printf.sprintf "user with name '%s' does already exist" name)))
+         | Some u, _ ->
+             let pass =
+               match Ui.field fields "pass" with "" -> u.pass | p -> Password.create ~strength:!Ui.pass_strength p
+             in
+             Lwt.map (fun () -> redirect users_page) (Db.update_user { u with name; pass; admin = Ui.field fields "admin" = "on" })))
+
+(* user/remove.go. Deleting oneself deletes one's devices, so it signs out. *)
+let user_delete req ~id =
+  Ui.posted_admin req (fun _ _ ->
+      Ui.lwt
+        (let* u = Db.user_by_id id in
+         match u with
+         | None -> Lwt.return (redirect (Ui.with_alert users_page (Printf.sprintf "user with id %d does not exist" id)))
+         | Some u -> Lwt.map (fun () -> redirect users_page) (Db.delete_user u.id)))

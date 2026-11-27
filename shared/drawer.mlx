@@ -46,7 +46,7 @@ let[@client] make ~(admin : bool) ~(dashboards : (int * string) list) ~(version 
              item ~is:(function Routes.Settings _ -> true | _ -> false) (Routes.settings ()) Icons.settings "Settings";
            ])
         (if admin then
-           section "Admin" [ item ~is:(function Routes.Users _ -> true | _ -> false) (Routes.users ()) Icons.users "Users" ]
+           section "Admin" [ item ~is:(function Routes.Users _ | Routes.User_new _ | Routes.User_remove _ -> true | _ -> false) (Routes.users ()) Icons.users "Users" ]
          else Yuka.empty)
       </nav>;
       <a class_="drawer-backdrop" href="#_" aria_label="Close the menu" tabindex=(-1)

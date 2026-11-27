@@ -113,6 +113,20 @@ let test_relative_time () =
     ];
   Alcotest.(check string) "future" "in an hour" (Relative_time.ago ~now:0. 3600.)
 
+(* user/remove.go: deleting a user deletes its devices, by the foreign keys. *)
+let test_user_delete () =
+  run (Db.connect (temp_db ()));
+  let u = run (Db.create_user ~name:"gone" ~pass:"" ~admin:false) in
+  let keep = run (Db.create_user ~name:"kept" ~pass:"" ~admin:true) in
+  let d = run (Db.create_device ~user_id:u.id ~name:"d" ~type_:Model.No_expiry) in
+  let d2 = run (Db.create_device ~user_id:keep.id ~name:"d" ~type_:Model.No_expiry) in
+  run (Db.update_user { keep with name = "renamed"; admin = false });
+  run (Db.delete_user u.id);
+  Alcotest.(check bool) "device gone" true (run (Db.device_by_token d.token) = None);
+  Alcotest.(check bool) "other device kept" true (run (Db.device_by_token d2.token) <> None);
+  Alcotest.(check (list (pair string bool))) "users" [ ("renamed", false) ]
+    (List.map (fun (x : Model.user) -> (x.name, x.admin)) (run (Db.users ())))
+
 let test_dotenv () =
   Alcotest.(check (list (pair string string)))
     "parsed"
@@ -144,7 +158,8 @@ let () =
     [
       ("db", [ Alcotest.test_case "schema" `Quick test_schema; Alcotest.test_case "default user" `Quick test_default_user;
           Alcotest.test_case "devices" `Quick test_devices;
-          Alcotest.test_case "device expiry" `Quick test_expiry ]);
+          Alcotest.test_case "device expiry" `Quick test_expiry;
+          Alcotest.test_case "user delete" `Quick test_user_delete ]);
       ("relative time", [ Alcotest.test_case "fromNow" `Quick test_relative_time ]);
       ("sqltime", [ Alcotest.test_case "go-sqlite3" `Quick test_sqltime ]);
       ("password", [ Alcotest.test_case "bcrypt" `Quick test_password ]);

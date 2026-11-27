@@ -13,6 +13,9 @@ let cookie_name = "traggo"
 let sessions : Yuka_server.sessions option ref = ref None
 
 let secure = ref false
+
+(** TRAGGO_PASS_STRENGTH, set by server/main.ml. *)
+let pass_strength = ref 10
 let the_sessions () = match !sessions with Some s -> s | None -> failwith "Ui.sessions: not set"
 
 (** [theme]: the Traggo theme, GruvboxDark until settings (stage 7). *)
@@ -59,6 +62,9 @@ let form req =
 let field fields name = Option.value (List.assoc_opt name fields) ~default:""
 let lwt p = Yuka.Async.bind (Yuka_server.to_async p) Fun.id
 
+(** A path with ?alert=, the message of a refused form. *)
+let with_alert path message = Yuka.Router.with_query path [ ("alert", message) ]
+
 (** Runs [f] with the session and the posted fields; without a session,
     to the login page. *)
 let posted req f =
@@ -84,3 +90,8 @@ let revealed (s : session) = function
       match Hashtbl.find_opt reveals key with
       | Some (user, token, until) when user = s.user.id && until > Unix.gettimeofday () -> Some token
       | _ -> None)
+
+(** As [posted], for an admin only (auth/hasrole.go's ADMIN role): other
+    users get 403, as Traggo's "permission denied". *)
+let posted_admin req f =
+  posted req (fun s fields -> if s.user.admin then f s fields else Yuka.Server.text ~status:403 "permission denied")

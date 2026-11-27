@@ -155,7 +155,7 @@ and its pages checked in a browser against the reference.
    shell with Traggo's layout, `make reference`, the schema test.
 2. [x] **Auth and devices**: sign-in with remember me, sign-out, device
    expiry, `active_at`, cleanup, the Devices page with revoke.
-3. [ ] **Users**: admin user management (create, edit, delete, admin flag),
+3. [x] **Users**: admin user management (create, edit, delete, admin flag),
    change own password.
 4. [ ] **Tags**: tag definitions with colors and usage counts, create, edit,
    delete.
