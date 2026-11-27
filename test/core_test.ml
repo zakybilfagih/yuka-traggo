@@ -79,6 +79,40 @@ let test_devices () =
   run (Db.delete_device d.id);
   Alcotest.(check bool) "deleted" true (run (Db.device_by_token d.token) = None)
 
+(* auth/cleanup.go: Short and Long expire after their seconds without use, NoExpiry never. *)
+let test_expiry () =
+  run (Db.connect (temp_db ()));
+  let u = run (Db.create_user ~name:"e" ~pass:"" ~admin:false) in
+  let mk t = run (Db.create_device ~user_id:u.id ~name:"d" ~type_:t) in
+  let short = mk Model.Short_expiry and long = mk Model.Long_expiry and never = mk Model.No_expiry in
+  let now = short.active_at in
+  let expired d at = Model.device_expired ~now:at d in
+  Alcotest.(check bool) "short, 59 min" false (expired short (now +. 3540.));
+  Alcotest.(check bool) "short, 61 min" true (expired short (now +. 3660.));
+  Alcotest.(check bool) "long, 29 days" false (expired long (now +. (29. *. 86400.)));
+  Alcotest.(check bool) "long, 31 days" true (expired long (now +. (31. *. 86400.)));
+  Alcotest.(check bool) "never, 2 years" false (expired never (now +. (730. *. 86400.)));
+  (* Using the short device later keeps it. *)
+  run (Db.touch_device short.id ~now:(now +. 3000.));
+  Alcotest.(check int) "cleanup at +1h" 0 (run (Db.delete_expired ~now:(now +. 3660.)));
+  Alcotest.(check int) "cleanup at +2h" 1 (run (Db.delete_expired ~now:(now +. 7200.)));
+  Alcotest.(check (list int)) "the two left" [ long.id; never.id ]
+    (List.sort compare (List.map (fun (d : Model.device) -> d.id) (run (Db.devices_of_user u.id))))
+
+(* moment.js 2's fromNow, at the edges of its thresholds. *)
+let test_relative_time () =
+  let ago s = Relative_time.ago ~now:1e9 (1e9 -. s) in
+  List.iter
+    (fun (s, expected) -> Alcotest.(check string) (string_of_float s) expected (ago s))
+    [
+      (10., "a few seconds ago"); (44., "a few seconds ago"); (45., "a minute ago"); (89., "a minute ago");
+      (90., "2 minutes ago"); (44. *. 60., "44 minutes ago"); (45. *. 60., "an hour ago"); (90. *. 60., "2 hours ago");
+      (21. *. 3600., "21 hours ago"); (22. *. 3600., "a day ago"); (36. *. 3600., "2 days ago"); (25. *. 86400., "25 days ago");
+      (26. *. 86400., "a month ago"); (60. *. 86400., "2 months ago"); (400. *. 86400., "a year ago");
+      (800. *. 86400., "2 years ago");
+    ];
+  Alcotest.(check string) "future" "in an hour" (Relative_time.ago ~now:0. 3600.)
+
 let test_dotenv () =
   Alcotest.(check (list (pair string string)))
     "parsed"
@@ -109,7 +143,9 @@ let () =
   Alcotest.run "core"
     [
       ("db", [ Alcotest.test_case "schema" `Quick test_schema; Alcotest.test_case "default user" `Quick test_default_user;
-          Alcotest.test_case "devices" `Quick test_devices ]);
+          Alcotest.test_case "devices" `Quick test_devices;
+          Alcotest.test_case "device expiry" `Quick test_expiry ]);
+      ("relative time", [ Alcotest.test_case "fromNow" `Quick test_relative_time ]);
       ("sqltime", [ Alcotest.test_case "go-sqlite3" `Quick test_sqltime ]);
       ("password", [ Alcotest.test_case "bcrypt" `Quick test_password ]);
       ("config", [ Alcotest.test_case "dotenv" `Quick test_dotenv; Alcotest.test_case "env" `Quick test_config ]);

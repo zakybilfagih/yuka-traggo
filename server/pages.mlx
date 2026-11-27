@@ -44,9 +44,140 @@ let timesheet_list ~session:_ ~alert:_ () = todo ~title:"The time span list" ~st
 let timesheet_calendar ~session:_ ~alert:_ () = todo ~title:"The calendar" ~stage:6
 let dashboards ~session:_ ~alert:_ () = todo ~title:"Dashboards" ~stage:8
 let tags ~session:_ ~alert:_ () = todo ~title:"Tags" ~stage:4
-let devices ~session:_ ~alert:_ () = todo ~title:"Devices" ~stage:2
 let settings ~session:_ ~alert:_ () = todo ~title:"Settings" ~stage:7
 let users ~session:_ ~alert:_ () = todo ~title:"User management" ~stage:3
+
+(* devices/typeutils.ts *)
+let device_type_text = function
+  | Traggo_core.Model.Long_expiry -> "A month of inactivity"
+  | Short_expiry -> "An hour of inactivity"
+  | No_expiry -> "Never"
+
+(* The <select> of a device type: NoExpiry, ShortExpiry, LongExpiry, in Traggo's order. *)
+let device_type_select ?form ~selected () =
+  let option t =
+    let v = Traggo_core.Model.device_type_to_string t in
+    Yuka.element "option"
+      ([ Yuka.attr "value" v ] @ if t = selected then [ Yuka.attr "selected" "" ] else [])
+      [ Yuka.text (device_type_text t) ]
+  in
+  Yuka.element "select"
+    ([ Yuka.attr "name" "type"; Yuka.attr "aria-label" "Expires after" ]
+    @ match form with Some f -> [ Yuka.attr "form" f ] | None -> [])
+    Traggo_core.Model.[ option No_expiry; option Short_expiry; option Long_expiry ]
+
+let icon_submit ?form ~title icon =
+  Yuka.element "button"
+    ([ Yuka.attr "type" "submit"; Yuka.attr "class" "icon-button"; Yuka.attr "title" title; Yuka.attr "aria-label" title ]
+    @ match form with Some f -> [ Yuka.attr "form" f ] | None -> [])
+    [ Icons.svg icon ]
+
+let icon_link ~title href icon = <a class_="icon-button" href title aria_label=title>(Icons.svg icon)</a>
+
+(* devices/DevicesPage.tsx. Editing a row is ?edit=ID: its name and type
+   become fields of a form outside the table (the form attribute), so the
+   page works without JavaScript. *)
+let devices ~(session : Ui.session) ~(devices : Traggo_core.Model.device list) ~edit ~reveal ~alert () =
+  Yuka.Server.page ~title:"Devices - traggo" (fun () ->
+      let now = Unix.gettimeofday () in
+      let row (d : Traggo_core.Model.device) =
+        let current = d.id = session.device.id in
+        let edited = edit = Some d.id in
+        let form = "device-" ^ string_of_int d.id in
+        <tr class_=(if current then "selected" else "")>
+          <td>(Yuka.text (string_of_int d.id))</td>
+          <td>
+            (if edited then
+               Yuka.element "input"
+                 [ Yuka.attr "name" "name"; Yuka.attr "value" d.name; Yuka.attr "form" form; Yuka.attr "class" "standard-input";
+                   Yuka.attr "aria-label" "Name"; Yuka.attr "autofocus" "" ]
+                 []
+             else Yuka.text (d.name ^ if current then " (current)" else ""))
+          </td>
+          <td title=(Traggo_core.Sqltime.to_string d.created_at)>(Yuka.text (Traggo_core.Relative_time.ago ~now d.created_at))</td>
+          <td title=(Traggo_core.Model.device_type_to_string d.type_)>
+            (if edited then device_type_select ~form ~selected:d.type_ () else Yuka.text (device_type_text d.type_))
+          </td>
+          <td title=(Traggo_core.Sqltime.to_string d.active_at)>(Yuka.text (Traggo_core.Relative_time.ago ~now d.active_at))</td>
+          <td class_="actions">
+            (if edited then
+               Yuka.fragment
+                 [
+                   <form id=form method_=`post action=(Routes.device_update ~id:d.id ()) class_="inline-form" />;
+                   icon_submit ~form ~title:"Save" Icons.done_;
+                   icon_link ~title:"Cancel" (Routes.devices ()) Icons.close;
+                 ]
+             else
+               Yuka.fragment
+                 [
+                   icon_link ~title:"Edit" (Routes.devices ~edit:d.id ()) Icons.edit;
+                   <form method_=`post action=(Routes.device_delete ~id:d.id ()) class_="inline-form">
+                     (icon_submit ~title:"Delete" Icons.delete)
+                   </form>;
+                 ])
+          </td>
+        </tr>
+      in
+      <div class_="paper page-paper">
+        (alert_view alert)
+        (match Ui.revealed session reveal with
+         | None -> Yuka.empty
+         | Some token ->
+             <div class_="reveal" role=`status>
+               <h2>"Device Created"</h2>
+               <p>"The device has the following authentication token, copy it and save it somewhere because you cannot obtain the token after closing this dialog"</p>
+               <b class_="token">(Yuka.text token)</b>
+             </div>)
+        <a class_="button outlined small full" href=(Routes.device_new ())>"Create Device"</a>
+        <div class_="table-scroll">
+          <table class_="table">
+            <thead>
+              <tr><th>"ID"</th><th>"Name"</th><th>"Created"</th><th>"Expires after"</th><th>"Last Active"</th><th class_="actions-head" /></tr>
+            </thead>
+            <tbody>(Yuka.fragment (List.map row devices))</tbody>
+          </table>
+        </div>
+      </div>)
+
+(* Dialogs, as Material UI's: a route's view shows as an overlay over the
+   page after a click (a client navigation), else as a page of its own (a
+   direct load, or without JavaScript). The body gets the Cancel to place. *)
+type frame = Page | Overlay
+
+let dialog frame ~(session : Ui.session) ~alert ~title ~back body =
+  Yuka.Server.page ~title:(title ^ " - traggo") (fun () ->
+      let card cancel =
+        <div class_="paper dialog" role=`dialog aria_modal=true aria_labelledby="dialog-title">
+          <h2 id="dialog-title">(Yuka.text title)</h2>
+          (alert_view alert)
+          (body cancel)
+        </div>
+      in
+      match frame with
+      | Page -> <div class_="dialog-page">(card <a class_="button text" href=back>"Cancel"</a>)</div>
+      | Overlay ->
+          <div class_=(theme_class session.theme ^ " overlay")>
+            <Yuka.Client><Overlay_close backdrop=true /></Yuka.Client>
+            (card <Yuka.Client><Overlay_close backdrop=false /></Yuka.Client>)
+          </div>)
+
+(* devices/AddDeviceDialog.tsx *)
+let device_new_view frame ~session ~alert =
+  dialog frame ~session ~alert ~title:"Create Device" ~back:(Routes.devices ()) (fun cancel ->
+      <form method_=`post action=(Routes.device_create ()) autocomplete="off">
+        <label class_="standard-field">
+          <span>"Name"</span>
+          <input name="name" autofocus=true class_="standard-input" />
+        </label>
+        <label class_="standard-field">
+          <span>"Expires after"</span>
+          (device_type_select ~selected:Traggo_core.Model.No_expiry ())
+        </label>
+        <div class_="dialog-actions">cancel <button type_=`submit class_="button text">"Create Device"</button></div>
+      </form>)
+
+let device_new ~session ~alert () = device_new_view Page ~session ~alert
+let device_new_dialog ~session ~alert () = device_new_view Overlay ~session ~alert
 
 (* Traggo's login/LoginPage.tsx and LoginForm.tsx. Its form is a GraphQL
    mutation; here it posts. *)

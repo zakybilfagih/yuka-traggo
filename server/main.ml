@@ -52,6 +52,15 @@ let () =
          ~strength:config.pass_strength
      in
      if created then prerr_endline "Creating default user.";
+     (* auth/cleanup.go, every 10 minutes as main.go's initCleanUp. *)
+     let rec cleanup () =
+       let* () = Lwt_unix.sleep 600. in
+       let* _ = Lwt.catch (fun () -> Db.delete_expired ~now:(Unix.gettimeofday ())) (fun e ->
+           prerr_endline ("cleanup: " ^ Printexc.to_string e);
+           Lwt.return 0) in
+       cleanup ()
+     in
+     Lwt.async cleanup;
      Yuka_server.serve ~interface:"0.0.0.0" ~port:config.port
        ~listening:(fun p -> Printf.eprintf "traggo-yuka listening on port %d\n%!" p)
        handler)

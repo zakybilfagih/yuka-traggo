@@ -28,7 +28,18 @@ let find req =
       let* d = Db.device_by_token token in
       match d with
       | None -> Lwt.return None
+      | Some device when Model.device_expired ~now:(Unix.gettimeofday ()) device ->
+          (* Expired, but not yet removed by the cleanup: as gone. *)
+          let* () = Db.delete_device device.id in
+          Lwt.return None
       | Some device -> (
+          (* auth/middleware.go: active_at moves on when older than 5 minutes. *)
+          let now = Unix.gettimeofday () in
+          let* device =
+            if device.active_at < now -. 300. then
+              Lwt.map (fun () -> { device with active_at = now }) (Db.touch_device device.id ~now)
+            else Lwt.return device
+          in
           let* u = Db.user_by_id device.user_id in
           match u with None -> Lwt.return None | Some user -> Lwt.return (Some { user; device; theme = "GruvboxDark" })))
 
@@ -54,3 +65,22 @@ let posted req f =
   Yuka.Async.bind (Yuka_server.to_async (find req)) (function
     | None -> redirect "/user/login"
     | Some s -> Yuka.Async.bind (form req) (fun fields -> f s fields))
+
+(* Tokens of created devices, shown once (AddDeviceDialog's "Device
+   Created"): kept two minutes for their user, under a random key in the
+   redirect URL, so the token never is in a URL or a log. *)
+let reveals : (string, int * string * float) Hashtbl.t = Hashtbl.create 8
+
+let reveal ~user token =
+  let now = Unix.gettimeofday () in
+  Hashtbl.filter_map_inplace (fun _ ((_, _, t) as v) -> if t > now then Some v else None) reveals;
+  let key = Db.random_token () in
+  Hashtbl.replace reveals key (user, token, now +. 120.);
+  key
+
+let revealed (s : session) = function
+  | None -> None
+  | Some key -> (
+      match Hashtbl.find_opt reveals key with
+      | Some (user, token, until) when user = s.user.id && until > Unix.gettimeofday () -> Some token
+      | _ -> None)

@@ -153,3 +153,31 @@ let create_device ~user_id ~name ~type_ : Model.device Lwt.t =
       Lwt.map
         (fun id -> { Model.id; token; name; user_id; created_at = now; type_; active_at = now })
         (use (fun (module C : Caqti_lwt.CONNECTION) -> C.find q_insert_device (token, name, user_id, now, type_, now))))
+
+let q_device_by_id = (T.int ->? D.device) ("SELECT " ^ device_cols ^ " FROM devices WHERE id = ?")
+
+(* device/get.go: newest activity first. active_at is text, ordered as Traggo's. *)
+let q_devices_of_user =
+  (T.int ->* D.device) ("SELECT " ^ device_cols ^ " FROM devices WHERE user_id = ? ORDER BY active_at DESC")
+
+let q_update_device = (T.(t3 string D.device_type int) ->. T.unit) "UPDATE devices SET name = ?, type = ? WHERE id = ?"
+let q_touch_device = (T.(t2 D.time int) ->. T.unit) "UPDATE devices SET active_at = ? WHERE id = ?"
+
+let q_expiring_devices =
+  (T.unit ->* D.device) ("SELECT " ^ device_cols ^ " FROM devices WHERE type IN ('ShortExpiry', 'LongExpiry')")
+
+let device_by_id id = use (fun (module C : Caqti_lwt.CONNECTION) -> C.find_opt q_device_by_id id)
+let devices_of_user user_id = use (fun (module C : Caqti_lwt.CONNECTION) -> C.collect_list q_devices_of_user user_id)
+
+let update_device (d : Model.device) =
+  use (fun (module C : Caqti_lwt.CONNECTION) -> C.exec q_update_device (d.name, d.type_, d.id))
+
+let touch_device id ~now = use (fun (module C : Caqti_lwt.CONNECTION) -> C.exec q_touch_device (now, id))
+
+(** auth/cleanup.go: deletes the expired devices; gives how many. The times
+    are compared as times, not as text, so rows Traggo wrote with another
+    zone offset are read right. *)
+let delete_expired ~now =
+  Lwt.bind (use (fun (module C : Caqti_lwt.CONNECTION) -> C.collect_list q_expiring_devices ())) (fun ds ->
+      let expired = List.filter (Model.device_expired ~now) ds in
+      Lwt.map (fun () -> List.length expired) (Lwt_list.iter_s (fun (d : Model.device) -> delete_device d.id) expired))

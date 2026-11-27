@@ -73,8 +73,12 @@ except where a decision below says otherwise.
   type: `ShortExpiry` (1 hour), `LongExpiry` (30 days), or `NoExpiry` (365
   days, as `DeviceType.Seconds`). The devices table is the source of truth for
   expiry, `active_at`, and revoking.
-- yuka-server's signed session cookie carries the device token; yuka-server
-  keeps handling CSRF.
+- A cookie named `traggo`, signed with `YUKA_SECRET`, carries the device
+  token; yuka-server's Origin check protects the forms. Traggo sets the
+  cookie's max-age to the device type's seconds and moves it on with
+  `active_at`; a Yuka loader cannot set a cookie, so this cookie lasts 400
+  days and the device's `active_at` alone decides the expiry (checked on
+  every request, and the device is then deleted).
 - Expired devices are cleaned up as in `auth/cleanup.go`.
 - Admin-only pages and actions check `users.admin`, as `auth/hasrole.go`.
 
@@ -149,7 +153,7 @@ and its pages checked in a browser against the reference.
 1. [x] **Scaffold**: copy the yuka-gotify setup, rename to yuka-traggo, config
    from `TRAGGO_*` and `.env`, schema creation, default admin, an empty signed-in
    shell with Traggo's layout, `make reference`, the schema test.
-2. [ ] **Auth and devices**: sign-in with remember me, sign-out, device
+2. [x] **Auth and devices**: sign-in with remember me, sign-out, device
    expiry, `active_at`, cleanup, the Devices page with revoke.
 3. [ ] **Users**: admin user management (create, edit, delete, admin flag),
    change own password.

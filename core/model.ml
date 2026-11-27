@@ -28,3 +28,11 @@ let device_type_of_string = function
 (** DeviceType.Seconds: how long a device stays signed in without use, and
     the max-age of its cookie. *)
 let device_seconds = function Short_expiry -> 60 * 60 | Long_expiry -> 60 * 60 * 24 * 30 | No_expiry -> 60 * 60 * 24 * 365
+
+(** Whether the device is past its expiry, as auth/cleanup.go's query: a
+    ShortExpiry or LongExpiry device unused for its seconds. A NoExpiry
+    device never expires. *)
+let device_expired ~now (d : device) =
+  match d.type_ with
+  | No_expiry -> false
+  | t -> d.active_at < now -. Float.of_int (device_seconds t)

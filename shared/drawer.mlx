@@ -42,7 +42,7 @@ let[@client] make ~(admin : bool) ~(dashboards : (int * string) list) ~(version 
         (section "User"
            [
              item ~is:(function Routes.Tags _ -> true | _ -> false) (Routes.tags ()) Icons.label "Tags";
-             item ~is:(function Routes.Devices _ -> true | _ -> false) (Routes.devices ()) Icons.devices "Devices";
+             item ~is:(function Routes.Devices _ | Routes.Device_new _ -> true | _ -> false) (Routes.devices ()) Icons.devices "Devices";
              item ~is:(function Routes.Settings _ -> true | _ -> false) (Routes.settings ()) Icons.settings "Settings";
            ])
         (if admin then

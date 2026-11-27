@@ -21,3 +21,9 @@ let admin req =
   Yuka.Async.map
     (function Some (s : Ui.session) when s.user.admin -> Ok () | _ -> Error Yuka.Server.Not_found)
     (Yuka_server.to_async (Ui.find req))
+
+(* The devices of the session's user, as device/get.go. *)
+let devices req =
+  Yuka.Async.bind (Yuka_server.to_async (Ui.find req)) (function
+    | None -> Yuka.Async.return (Error (Yuka.Server.Redirect { location = "/user/login"; kind = `See_other }))
+    | Some (s : Ui.session) -> Yuka.Async.map Result.ok (Yuka_server.to_async (Traggo_core.Db.devices_of_user s.user.id)))

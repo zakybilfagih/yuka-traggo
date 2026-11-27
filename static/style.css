@@ -389,6 +389,102 @@ body {
 
 .todo { padding: 16px; color: var(--muted); }
 
+/* A Paper page, as DevicesPage.tsx: gutters, 24px padding, at most 1200px. */
+.page-paper {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px;
+  border-radius: 0;
+  text-align: center;
+}
+
+.button.outlined {
+  border: 1px solid var(--primary);
+  color: var(--primary);
+}
+
+.button.small { padding: 3px 9px; font-size: 0.8125rem; }
+.page-paper > .button.full { margin-bottom: 10px; }
+
+.app button.icon-button { border: 0; background: none; cursor: pointer; }
+.app button.icon-button:hover { background: var(--hover); }
+
+/* Tables: Material UI's Table */
+.table-scroll { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; text-align: left; }
+
+.table th, .table td {
+  padding: 16px;
+  border-bottom: 1px solid var(--divider);
+  font-size: 0.875rem;
+  line-height: 1.43;
+}
+
+.table th { font-weight: 500; line-height: 1.5rem; }
+.table td { height: 81px; }
+.table tr.selected { background: var(--selected); }
+.table .actions { text-align: right; white-space: nowrap; }
+.table .actions-head { width: 150px; }
+.table td.actions > * { vertical-align: middle; }
+.table .inline-form { display: inline; }
+
+.standard-input, .table select, .standard-field select {
+  width: 100%;
+  min-width: 128px;
+  padding: 6px 0 7px;
+  border: 0;
+  border-bottom: 1px solid var(--input-border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.standard-input:focus, .table select:focus, .standard-field select:focus {
+  outline: none;
+  border-bottom: 2px solid var(--primary);
+  padding-bottom: 6px;
+}
+
+.app select option { background: var(--paper); color: var(--text); }
+
+.standard-field { display: block; margin: 8px 0 4px; text-align: left; }
+.standard-field span { display: block; color: var(--muted); font-size: 0.75rem; }
+
+.reveal { margin-bottom: 16px; padding: 16px; text-align: left; border-left: 5px solid var(--primary); }
+.reveal h2 { margin: 0 0 8px; font-size: 1.25rem; font-weight: 500; }
+.reveal p { margin: 0 0 8px; color: var(--muted); }
+.reveal .token { word-break: break-all; }
+
+/* Dialogs: Material UI's Dialog, fullWidth (600px) */
+.app.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  min-height: 0;
+  background: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+}
+
+.overlay-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); }
+
+.dialog {
+  position: relative;
+  width: 100%;
+  max-width: 600px;
+  padding: 16px 24px 8px;
+  box-shadow: 0 11px 15px -7px rgba(0, 0, 0, 0.2), 0 24px 38px 3px rgba(0, 0, 0, 0.14), 0 9px 46px 8px rgba(0, 0, 0, 0.12);
+}
+
+.dialog h2 { margin: 0 0 20px; font-size: 1.25rem; font-weight: 500; line-height: 1.6; }
+.dialog .standard-field { margin-bottom: 16px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 0; margin-right: -16px; }
+.dialog-actions .button { color: var(--primary); }
+.dialog-page { display: flex; justify-content: center; padding-top: 24px; }
+
 /* The bar of a client navigation */
 
 .nav-progress {

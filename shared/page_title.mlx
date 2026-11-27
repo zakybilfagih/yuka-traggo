@@ -8,7 +8,7 @@ let[@client] make () =
         | Some (Routes.Timesheet_list _) -> "Timesheet / List"
         | Some (Routes.Timesheet_calendar _) -> "Timesheet / Calendar"
         | Some (Routes.Settings _) -> "User / Settings"
-        | Some (Routes.Devices _) -> "User / Devices"
+        | Some (Routes.Devices _ | Routes.Device_new _) -> "User / Devices"
         | Some (Routes.Tags _) -> "User / Tags"
         | Some (Routes.Users _) -> "Admin / Users"
         | Some (Routes.Dashboards _) -> "Dashboards / Manage"
