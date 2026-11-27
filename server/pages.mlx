@@ -40,7 +40,6 @@ let todo ~title ~stage =
   Yuka.Server.page ~title:(title ^ " - traggo") (fun () ->
       <div class_="paper todo"><p>(Yuka.text (Printf.sprintf "%s comes in stage %d of PLAN.md." title stage))</p></div>)
 
-let timesheet_calendar ~session:_ ~alert:_ () = todo ~title:"The calendar" ~stage:6
 let dashboards ~session:_ ~alert:_ () = todo ~title:"Dashboards" ~stage:8
 let settings ~session:_ ~alert:_ () = todo ~title:"Settings" ~stage:7
 
@@ -377,24 +376,36 @@ let tag_field ?form ~tags ~name ~id ~value ~back () =
   let tags = List.map (fun (t : Traggo_core.Model.tag) -> (t.key, t.color, t.usages)) tags in
   <Yuka.Client><Tag_input name id form value tags create=(Routes.tag_new ()) back /></Yuka.Client>
 
-let menu_post ~action label =
-  <form method_=`post action class_="inline-form"><button type_=`submit class_="menu-item">(Yuka.text label)</button></form>
+(* The page a form goes back to, when it is not the list. *)
+let back_input = function Some b -> <input type_=`hidden name="back" value=b /> | None -> Yuka.empty
 
-let span_card ~(t : Loaders.timesheet) ~notes (sp : Traggo_core.Model.time_span) =
+let menu_post ?back ~action label =
+  <form method_=`post action class_="inline-form">
+    (back_input back)
+    <button type_=`submit class_="menu-item">(Yuka.text label)</button>
+  </form>
+
+(* A time span as a card of the list, and of the calendar, which gives
+   [back], its URL. *)
+let span_card ?back ~tag_defs ~notes (sp : Traggo_core.Model.time_span) =
   let open Traggo_core in
   let form = "span-" ^ string_of_int sp.id in
   let tags = Timespan.tags_to_string sp.span_tags in
   let show_notes = sp.note <> "" || notes = Some sp.id in
   <div class_="paper span-card">
-    <form id=form method_=`post action=(Routes.span_update ~id:sp.id ()) class_="autosave" autocomplete="off" />
+    <form id=form method_=`post action=(Routes.span_update ~id:sp.id ()) class_="autosave" autocomplete="off">(back_input back)</form>
     <div class_="span-row">
-      <div class_="span-tags">(tag_field ~form ~tags:t.tag_defs ~name:"tags" ~id:(form ^ "-tags") ~value:tags ~back:(Routes.timesheet_list ()) ())</div>
+      <div class_="span-tags">
+        (tag_field ~form ~tags:tag_defs ~name:"tags" ~id:(form ^ "-tags") ~value:tags
+           ~back:(Option.value back ~default:(Routes.timesheet_list ())) ())
+      </div>
       <div class_="span-times">
         (local_input ~form ~name:"start" ~label:"start" (Timespan.to_local sp.start_user))
         (match sp.end_user with
          | Some e -> local_input ~form ~name:"end" ~label:"end" (Timespan.to_local e)
          | None ->
              <form method_=`post action=(Routes.span_stop ~id:sp.id ()) class_="inline-form">
+               (back_input back)
                <button type_=`submit class_="button text">"Stop"</button>
              </form>)
         (match sp.end_utc with
@@ -406,10 +417,11 @@ let span_card ~(t : Loaders.timesheet) ~notes (sp : Traggo_core.Model.time_span)
         <More_menu>
           (Yuka.fragment
              [
-               (if sp.end_utc <> None then menu_post ~action:(Routes.span_continue ~id:sp.id ()) "Continue" else Yuka.empty);
+               (if sp.end_utc <> None then menu_post ?back ~action:(Routes.span_continue ~id:sp.id ()) "Continue" else Yuka.empty);
                <a class_="menu-item" href=(Routes.timesheet_list ~prefill:tags ())>"Copy tags"</a>;
-               <a class_="menu-item" href=(Routes.timesheet_list ~notes:sp.id ())>"Show Notes"</a>;
-               menu_post ~action:(Routes.span_delete ~id:sp.id ()) "Delete";
+               (if show_notes then Yuka.empty
+                else <a class_="menu-item" href=(Routes.timesheet_list ~notes:sp.id ())>"Show Notes"</a>);
+               menu_post ?back ~action:(Routes.span_delete ~id:sp.id ()) "Delete";
              ])
         </More_menu>
       </Yuka.Client>
@@ -466,14 +478,188 @@ let timesheet_list ~session:_ ~(timesheet : Loaders.timesheet) ~pages ~manual ~n
         (if t.timers = [] then Yuka.empty
          else
            Yuka.fragment
-             (<h2 class_="day-heading">"Active Timers"</h2> :: List.map (span_card ~t ~notes) t.timers))
+             (<h2 class_="day-heading">"Active Timers"</h2> :: List.map (span_card ~tag_defs:t.tag_defs ~notes) t.timers))
         (Yuka.fragment
            (List.concat_map
-              (fun (h, l) -> <h2 class_="day-heading">(Yuka.text h)</h2> :: List.map (span_card ~t ~notes) l)
+              (fun (h, l) -> <h2 class_="day-heading">(Yuka.text h)</h2> :: List.map (span_card ~tag_defs:t.tag_defs ~notes) l)
               days))
         (if List.length t.spans >= pages * Loaders.page_size then
            <Yuka.Client><More_link href=(Routes.timesheet_list ~pages:(pages + 1) ()) /></Yuka.Client>
          else Yuka.empty)
+      </div>)
+
+(* timespan/calendar/CalendarPage.tsx: FullCalendar's time grid, drawn on
+   the server. 15 minute slots of 21px, as the reference renders them. An
+   event links to ?span=, which opens its card over the calendar; the
+   Calendar_drag island adds select, move and resize. Its saves are plain
+   posts, which do not empty Yuka's prefetch cache, so the links of the
+   calendar are not prefetched: a press on an event would keep the page
+   from before its move. *)
+
+let slot_px = 21.
+let px secs = Printf.sprintf "%.2fpx" (secs /. 900. *. slot_px)
+
+(* The light themes; the others are dark (palette.type). *)
+let dark_theme t = not (String.ends_with ~suffix:"Light" t)
+
+let cal_url ?span ~view date =
+  let open Traggo_core.Calendar in
+  Routes.timesheet_calendar
+    ?view:(match view with Week -> None | v -> Some (view_to_string v))
+    ~date:(date_to_string date) ?span ()
+
+let cal_event ~dark ~back ~link ~now_wall ~now (sp : Traggo_core.Model.time_span) (lane, lanes) (a, b) =
+  let open Traggo_core in
+  let has_end = sp.end_user <> None in
+  let start = sp.start_user and end_ = Option.value sp.end_user ~default:now_wall in
+  let labels = List.map (fun (k, v) -> k ^ ":" ^ v) sp.span_tags in
+  let title = String.concat " " labels in
+  let key = String.concat " " (List.sort compare labels) in
+  let bg = Color.calculate ~dark `Bold key and border = Color.calculate ~dark `None key in
+  let date =
+    Yuka.fragment
+      [
+        Yuka.text (Calendar.date_line ~start ~end_ ~has_end);
+        (if has_end then <span class_="cal-duration">(Yuka.text (Duration.calendar (end_ -. start)))</span> else Yuka.empty);
+      ]
+  in
+  let single = <span class_="ellipsis-single" title>(Yuka.text title)</span> in
+  let clamp n =
+    Yuka.element "span"
+      [ Yuka.attr "class" "ellipsis"; Yuka.attr "title" title; Yuka.attr "style" ("-webkit-line-clamp:" ^ string_of_int n) ]
+      [ Yuka.text title ]
+  in
+  let body =
+    match Calendar.content ~start ~end_ ~has_end ~title with
+    | Single_title -> [ single ]
+    | Single_date -> [ date ]
+    | Date_single -> [ date; single ]
+    | Clamp n -> [ clamp n ]
+    | Date_clamp n -> [ date; <br />; clamp n ]
+  in
+  let width = 100. /. Float.of_int lanes in
+  let style =
+    Printf.sprintf "top:%s;height:%s;left:calc(%.3f%% + 2px);width:calc(%.3f%% - 4px);background:%s;border-color:%s;color:%s" (px a)
+      (px (b -. a)) (Float.of_int lane *. width) width bg border (Color.contrast_text bg)
+  in
+  Yuka.element "div"
+    [
+      Yuka.attr "class" (if has_end then "cal-event" else "cal-event running");
+      Yuka.attr "style" style;
+      Yuka.attr "data-id" (string_of_int sp.id);
+      Yuka.attr "data-start" (Printf.sprintf "%.0f" start);
+      Yuka.attr "data-end" (Printf.sprintf "%.0f" end_);
+      Yuka.attr "data-editable" (string_of_bool has_end);
+    ]
+    [
+      Yuka.element "a"
+        [ Yuka.attr "class" "cal-event-link"; Yuka.attr "href" link; Yuka.attr "title" title; Yuka.attr "data-yuka-prefetch" "off" ]
+        body;
+      (if has_end then <div class_="cal-resizer" aria_hidden=true>"="</div>
+       else
+         <form method_=`post action=(Routes.span_stop ~id:sp.id ()) class_="cal-stop">
+           (back_input (Some back))
+           <button type_=`submit>(Yuka.text ("STOP " ^ Duration.calendar (now -. sp.start_utc)))</button>
+         </form>);
+    ]
+
+let timesheet_calendar ~(session : Ui.session) ~(calendar : Loaders.calendar) ~view:_ ~date:_ ~span:_ ~alert () =
+  let c = calendar in
+  let open Traggo_core in
+  Yuka.Server.page ~title:"Calendar - traggo" (fun () ->
+      let view = c.view in
+      let back = cal_url ~view c.date in
+      let dark = dark_theme session.theme in
+      let now_wall = c.now +. Float.of_int c.offset in
+      let today = Calendar.day now_wall in
+      let first = List.hd c.days in
+      let fc_button ?(active = false) ?(disabled = false) ~label href content =
+        Yuka.element "a"
+          ([ Yuka.attr "class" ("cal-button" ^ (if active then " active" else "") ^ if disabled then " disabled" else "");
+             Yuka.attr "href" href; Yuka.attr "aria-label" label; Yuka.attr "data-yuka-prefetch" "off" ]
+          @ if active then [ Yuka.attr "aria-current" "page" ] else [])
+          [ content ]
+      in
+      let column d =
+        let segs =
+          List.filter_map
+            (fun (sp : Model.time_span) ->
+              let end_ = Option.value sp.end_user ~default:now_wall in
+              Option.map (fun seg -> (sp, seg)) (Calendar.segment ~start:sp.start_user ~end_ d))
+            c.spans
+          |> List.stable_sort (fun (_, (a, b)) (_, (a', b')) -> compare (a, -.b) (a', -.b'))
+        in
+        let placed = Calendar.lanes (List.map snd segs) in
+        let events =
+          List.map2
+            (fun (sp, seg) l ->
+              cal_event ~dark ~back ~link:(cal_url ~span:sp.Model.id ~view c.date) ~now_wall ~now:c.now sp l seg)
+            segs placed
+        in
+        let in_day = now_wall -. Calendar.day_start d in
+        Yuka.element "div"
+          [ Yuka.attr "class" (if d = today then "cal-col today" else "cal-col");
+            Yuka.attr "data-day" (Printf.sprintf "%.0f" (Calendar.day_start d)) ]
+          (events
+          @ (if d <> today then []
+             else
+               (if c.has_timer then []
+                else
+                  [ Yuka.element "form"
+                      [ Yuka.attr "method" "post"; Yuka.attr "action" (Routes.span_create ()); Yuka.attr "class" "cal-start";
+                        Yuka.attr "style" ("top:" ^ px in_day) ]
+                      [ back_input (Some back); <button type_=`submit>"START"</button> ] ])
+               @ [ Yuka.element "div" [ Yuka.attr "class" "cal-now"; Yuka.attr "style" ("top:" ^ px in_day) ] [] ]))
+      in
+      <div class_="paper calendar">
+        (alert_view alert)
+        <div class_="cal-toolbar">
+          <div class_="cal-left">
+            (fc_button ~label:"prev" (cal_url ~view (c.date - c.length)) (Icons.svg Icons.chevron_left))
+            (fc_button ~label:"next" (cal_url ~view (c.date + c.length)) (Icons.svg Icons.chevron_right))
+            (fc_button ~disabled:(List.mem today c.days) ~label:"today"
+               (Routes.timesheet_calendar ?view:(if view = Week then None else Some (Calendar.view_to_string view)) ())
+               (Yuka.text "today"))
+          </div>
+          <h2 class_="cal-title">(Yuka.text (Calendar.title ~view ~first ~last:(if view = Day then first else first + 6)))</h2>
+          <div class_="cal-right">
+            (Yuka.fragment
+               (List.map
+                  (fun (v, label) -> fc_button ~active:(v = view) ~label (cal_url ~view:v c.date) (Yuka.text label))
+                  Calendar.[ (Week, "week"); (Five_day, "5 day"); (Day, "day") ]))
+          </div>
+        </div>
+        <div class_="cal-head">
+          <div class_="cal-axis-head" />
+          (Yuka.fragment
+             (List.map
+                (fun d -> <div class_=(if d = today then "cal-day-head today" else "cal-day-head")>(Yuka.text (Calendar.column_header d))</div>)
+                c.days))
+        </div>
+        <div class_="cal-scroll" id="cal-scroll">
+          <div class_="cal-grid">
+            <div class_="cal-axis">
+              (Yuka.fragment
+                 (List.init 24 (fun h ->
+                      Yuka.element "span"
+                        [ Yuka.attr "class" "cal-hour"; Yuka.attr "style" ("top:" ^ px (Float.of_int (h * 3600))) ]
+                        [ Yuka.text (Calendar.hour_label h) ])))
+            </div>
+            (Yuka.fragment (List.map column c.days))
+          </div>
+        </div>
+        (match c.selected with
+         | None -> Yuka.empty
+         | Some sp ->
+             Yuka.fragment
+               [
+                 Yuka.element "a"
+                   [ Yuka.attr "class" "cal-backdrop"; Yuka.attr "href" back; Yuka.attr "aria-label" "Close";
+                     Yuka.attr "data-yuka-prefetch" "off" ]
+                   [];
+                 <div class_="cal-popup">(span_card ~back:(cal_url ~span:sp.id ~view c.date) ~tag_defs:c.tag_defs ~notes:None sp)</div>;
+               ])
+        <Yuka.Client><Calendar_drag url=back /></Yuka.Client>
       </div>)
 
 (* Traggo's login/LoginPage.tsx and LoginForm.tsx. Its form is a GraphQL

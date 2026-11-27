@@ -162,8 +162,12 @@ and its pages checked in a browser against the reference.
 5. [x] **Time spans and timer**: the list view with cursor paging, create,
    edit, delete, the tag input, running timers with continue and stop, the
    time zone cookie and offset field.
-6. [ ] **Calendar**: week, day, and month grids, drag to create, move, and
-   resize.
+6. [x] **Calendar**: week, 5 day, and day grids (Traggo has no month view),
+   drag to create, move, and resize. Event colors and labels are ported from
+   color-hash 1.0.3, pretty-ms 5, and Material UI's getContrastText. As in
+   Traggo, running timers cannot be dragged, and the START event starts an
+   untagged timer. Without JS, the calendar is read-only except for START,
+   STOP, and the span card, and it opens at midnight rather than 6:30.
 7. [ ] **Settings and themes**: the four themes, date locale, first day of the
    week, date input style.
 8. [ ] **Dashboards and statistics**: the ported `time`, `statistics`, and

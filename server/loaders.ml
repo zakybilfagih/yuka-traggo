@@ -68,3 +68,42 @@ let timesheet req =
               Lwt.map
                 (fun spans -> { tag_defs; timers; spans; offset; now = Unix.gettimeofday () })
                 (Db.done_spans ~user_id:s.user.id ~limit:(pages * page_size) ~offset:0))))
+
+(* The calendar page (CalendarPage.tsx): the spans of the days shown, which
+   overlap them in the wall clock, the running timers (its Trackers query,
+   for the START event), and the span opened with ?span=. *)
+type calendar = {
+  tag_defs : Traggo_core.Model.tag list;
+  spans : Traggo_core.Model.time_span list;
+  has_timer : bool;
+  selected : Traggo_core.Model.time_span option;
+  view : Traggo_core.Calendar.view;
+  date : int;  (** The current date, a day. *)
+  days : int list;
+  length : int;  (** Days the prev and next buttons move. *)
+  offset : int;
+  now : float;
+}
+
+(* Monday until the setting of stage 7. *)
+let first_day = 1
+
+let calendar req =
+  let open Traggo_core in
+  let q = Yuka.Server.Request.query_param req in
+  let offset = Ui.offset req in
+  let now = Unix.gettimeofday () in
+  let today = Calendar.day (now +. Float.of_int offset) in
+  let view = Calendar.view_of_string (q "view") in
+  let date = Option.value (Option.bind (q "date") Calendar.date_of_string) ~default:today in
+  let days, length = Calendar.days ~view ~first_day date in
+  let from = Calendar.day_start (List.hd days) and to_ = Calendar.day_start (List.nth days (List.length days - 1) + 1) in
+  let span = Option.bind (q "span") int_of_string_opt in
+  with_session req (fun s ->
+      Lwt.bind (Db.tags_of_user s.user.id) (fun tag_defs ->
+          Lwt.bind (Db.spans_between ~user_id:s.user.id ~from ~to_) (fun spans ->
+              Lwt.bind (Db.timers s.user.id) (fun timers ->
+                  Lwt.map
+                    (fun selected ->
+                      { tag_defs; spans; has_timer = timers <> []; selected; view; date; days; length; offset; now })
+                    (match span with Some id -> Db.span_by_id ~user_id:s.user.id id | None -> Lwt.return None)))))

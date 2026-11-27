@@ -1,0 +1,11 @@
+(* The drag of FullCalendar on the calendar page: select empty time to
+   create a span, drag an event to move it, its bottom edge to resize it.
+   The grid is the page's (server HTML); this island adds the pointer
+   handlers (client/main.ml) and restores the scroll, which starts at 6:30
+   as Traggo's scrollTime. Without JavaScript the calendar is read-only and
+   its events link to their card. *)
+
+let[@client] make ~(url : string) () =
+  Yuka.Effect.after ~cleanup:(fun stop -> stop ()) (fun () ->
+      !Platform.calendar url (fun to_ -> Yuka.Browser.navigate ~replace:true ~keep_scroll:true to_));
+  Yuka.empty

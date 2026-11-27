@@ -10,3 +10,9 @@ let every : (int -> (unit -> unit) -> unit -> unit) ref = ref (fun _ _ () -> ())
 (** [changed id] fires a bubbling change event on the element with this id,
     after the current update, so an autosave form sees a new hidden value. *)
 let changed : (string -> unit) ref = ref (fun _ -> ())
+
+(** [calendar back go] makes the calendar of the page draggable (create,
+    move, resize), and restores its scroll; [back] is the URL of the page,
+    [go] navigates to the page that a save answers. Gives the function that
+    stops it. *)
+let calendar : (string -> (string -> unit) -> unit -> unit) ref = ref (fun _ _ () -> ())

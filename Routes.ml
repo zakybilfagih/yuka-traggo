@@ -34,7 +34,8 @@ let routes =
         [
           Router.route Timesheet_list ~path:"/timesheet/list" ~page:timesheet_list ~loader:Loaders.timesheet
             ~search:{ pages = default int 1; manual = optional bool; notes = optional int; prefill = optional string };
-          Router.route Timesheet_calendar ~path:"/timesheet/calendar" ~page:timesheet_calendar;
+          Router.route Timesheet_calendar ~path:"/timesheet/calendar" ~page:timesheet_calendar ~loader:Loaders.calendar
+            ~search:{ view = optional string; date = optional string; span = optional int };
           Router.route Dashboards ~path:"/dashboards" ~page:dashboards;
           Router.route Tags ~path:"/user/tags" ~page:Pages.tags ~loader:Loaders.tags ~search:{ edit = optional string };
           Router.route Tag_new ~path:"/user/tags/new" ~page:tag_new ?overlay:tag_new_dialog

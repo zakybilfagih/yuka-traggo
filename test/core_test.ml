@@ -176,7 +176,78 @@ let test_color () =
   Alcotest.(check string) "hsl red" "#ff0000" (Color.hex_of_hsl 0. 1. 0.5);
   Alcotest.(check string) "hsl blue" "#0000ff" (Color.hex_of_hsl 240. 1. 0.5);
   Alcotest.(check (float 0.5)) "hue of blue" 240. (Color.hue "#0000ff");
-  Alcotest.(check (float 0.5)) "hue of #e6b3b3" 0. (Color.hue "#e6b3b3")
+  Alcotest.(check (float 0.5)) "hue of #e6b3b3" 0. (Color.hue "#e6b3b3");
+  (* Expected: color-hash 1.0.3 run in node, and the events of the reference. *)
+  List.iter
+    (fun (s, bold_dark, none_dark, bold_light, none_light) ->
+      Alcotest.(check string) ("dark bold " ^ s) bold_dark (Color.calculate ~dark:true `Bold s);
+      Alcotest.(check string) ("dark none " ^ s) none_dark (Color.calculate ~dark:true `None s);
+      Alcotest.(check string) ("light bold " ^ s) bold_light (Color.calculate ~dark:false `Bold s);
+      Alcotest.(check string) ("light none " ^ s) none_light (Color.calculate ~dark:false `None s))
+    [
+      ("project:traggo type:code", "#783a6c", "#ac539a", "#cc66b8", "#993385");
+      ("project:traggo", "#41783a", "#5dac53", "#72cc66", "#3f9933");
+      ("type:meeting", "#4e3a78", "#6f53ac", "#8666cc", "#533399");
+      ("", "#3a783a", "#53ac53", "#66cc66", "#339933");
+      ("caf\xc3\xa9:\xc3\xbc \xf0\x9f\x98\x80", "#66783a", "#91ac53", "#adcc66", "#7a9933");
+      (String.make 40 'a', "#3a3b78", "#5354ac", "#6668cc", "#333599");
+    ];
+  (* Expected: Material UI 4.6.1's getContrastRatio in node. *)
+  List.iter
+    (fun (c, expected) -> Alcotest.(check string) ("contrast " ^ c) expected (Color.contrast_text c))
+    [ ("#783a6c", "#fff"); ("#cc66b8", "#fff"); ("#72cc66", "rgba(0, 0, 0, 0.87)"); ("#adcc66", "rgba(0, 0, 0, 0.87)"); ("#8666cc", "#fff") ]
+
+(* The views of the reference calendar on Friday 2026-11-27, Monday first. *)
+let test_calendar () =
+  let open Traggo_core.Calendar in
+  let date s = Option.get (date_of_string s) in
+  let range view d first_day =
+    let ds, _ = days ~view ~first_day (date d) in
+    (List.map date_to_string ds, title ~view ~first:(List.hd ds) ~last:(List.hd ds + if view = Day then 0 else 6))
+  in
+  let check name (days, t) (days', t') =
+    Alcotest.(check (list string)) (name ^ " days") days days';
+    Alcotest.(check string) (name ^ " title") t t'
+  in
+  Alcotest.(check int) "friday" 5 (weekday (date "2026-11-27"));
+  check "week" (range Week "2026-11-27" 1)
+    ([ "2026-11-23"; "2026-11-24"; "2026-11-25"; "2026-11-26"; "2026-11-27"; "2026-11-28"; "2026-11-29" ], "Nov 23 – 29, 2026");
+  check "week from sunday" (range Week "2026-11-27" 0)
+    ([ "2026-11-22"; "2026-11-23"; "2026-11-24"; "2026-11-25"; "2026-11-26"; "2026-11-27"; "2026-11-28" ], "Nov 22 – 28, 2026");
+  check "5 day" (range Five_day "2026-11-27" 1)
+    ([ "2026-11-27"; "2026-11-30"; "2026-12-01"; "2026-12-02"; "2026-12-03" ], "Nov 27 – Dec 3, 2026");
+  check "day" (range Day "2026-11-27" 1) ([ "2026-11-27" ], "November 27, 2026");
+  check "new year" (range Week "2026-12-31" 1)
+    ([ "2026-12-28"; "2026-12-29"; "2026-12-30"; "2026-12-31"; "2027-01-01"; "2027-01-02"; "2027-01-03" ], "Dec 28, 2026 – Jan 3, 2027");
+  Alcotest.(check (option int)) "no 30 February" None (date_of_string "2026-02-30");
+  Alcotest.(check (option string)) "leap day" (Some "2024-02-29") (Option.map date_to_string (date_of_string "2024-02-29"));
+  Alcotest.(check (option int)) "junk" None (date_of_string "27-11-2026");
+  Alcotest.(check string) "header" "27 Fri" (column_header (date "2026-11-27"));
+  Alcotest.(check string) "header pads" "01 Tue" (column_header (date "2026-12-01"));
+  Alcotest.(check (list string)) "LT" [ "12:00 AM"; "9:00 AM"; "12:00 PM"; "1:05 PM" ] (List.map lt [ 0.; 32400.; 43200.; 47100. ]);
+  (* 23:00 to 01:00 is on two days; a span that ends at midnight is not on the next. *)
+  let d = date "2026-11-27" in
+  let st = day_start d +. 82800. in
+  Alcotest.(check (option (pair (float 0.) (float 0.)))) "first day" (Some (82800., 86400.)) (segment ~start:st ~end_:(st +. 7200.) d);
+  Alcotest.(check (option (pair (float 0.) (float 0.)))) "next day" (Some (0., 3600.)) (segment ~start:st ~end_:(st +. 7200.) (d + 1));
+  Alcotest.(check (option (pair (float 0.) (float 0.)))) "ends at midnight" None (segment ~start:st ~end_:(st +. 3600.) (d + 1));
+  (* The reference's events: 1h clamps the tags to 3 lines, 2h 30m to 9, a
+     timer of 3h 29m to 12; 30 minutes is the date and one line. *)
+  let lines dur has_end = content ~start:0. ~end_:dur ~has_end ~title:"project:yuka" in
+  Alcotest.(check bool) "1h" true (lines 3600. true = Date_clamp 3);
+  Alcotest.(check bool) "2h 30m" true (lines 9000. true = Date_clamp 9);
+  Alcotest.(check bool) "timer" true (lines 12540. false = Date_clamp 12);
+  Alcotest.(check bool) "30m" true (lines 1800. true = Date_single);
+  Alcotest.(check bool) "30m timer" true (lines 1800. false = Clamp 2);
+  Alcotest.(check bool) "29m" true (lines 1740. true = Single_title);
+  Alcotest.(check bool) "untagged" true (content ~start:0. ~end_:600. ~has_end:true ~title:"" = Single_date);
+  Alcotest.(check string) "date line" "2:00 PM - 4:30 PM" (date_line ~start:50400. ~end_:59400. ~has_end:true);
+  Alcotest.(check string) "timer line" "8:00 PM - now" (date_line ~start:72000. ~end_:84540. ~has_end:false);
+  Alcotest.(check (list (pair int int))) "lanes"
+    [ (0, 2); (1, 2); (0, 2); (0, 1); (0, 2); (1, 2) ]
+    (lanes [ (0., 10.); (5., 15.); (12., 20.); (30., 40.); (50., 50.); (50., 60.) ]);
+  Alcotest.(check (list string)) "timeRunningCalendar" [ "<1m"; "16m"; "1h"; "2h 30m"; "3h 29m" ]
+    (List.map App_shared.Duration.calendar [ 59.; 1000.; 3600.; 9000.; 12540. ])
 
 (* Spans stored as the real Traggo 0.8.3 stored createTimeSpan(start:
    2026-11-27T09:00:00+07:00, end: 10:00): see the reference database. *)
@@ -273,7 +344,8 @@ let () =
           Alcotest.test_case "tags" `Quick test_tags;
           Alcotest.test_case "time spans" `Quick test_spans ]);
       ("time span text", [ Alcotest.test_case "tags, durations, headings" `Quick test_timespan_text ]);
-      ("color", [ Alcotest.test_case "chip and picker" `Quick test_color ]);
+      ("color", [ Alcotest.test_case "chip, picker and events" `Quick test_color ]);
+      ("calendar", [ Alcotest.test_case "views, segments, content" `Quick test_calendar ]);
       ("relative time", [ Alcotest.test_case "fromNow" `Quick test_relative_time ]);
       ("sqltime", [ Alcotest.test_case "go-sqlite3" `Quick test_sqltime ]);
       ("password", [ Alcotest.test_case "bcrypt" `Quick test_password ]);
