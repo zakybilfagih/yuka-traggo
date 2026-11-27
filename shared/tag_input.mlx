@@ -19,9 +19,8 @@ let parse s =
 
 let label (k, v) = k ^ ":" ^ v
 
-let[@client] make ~(name : string) ~(id : string) ~(form : string option) ~(value : string)
+let[@client] make ~(name : string) ~(id : string) ~(value : string)
     ~(tags : (string * string * int) list) ~(create : string) ~(back : string) () =
-  let with_form attrs = match form with Some f -> Yuka.attr "form" f :: attrs | None -> attrs in
   let mode = Yuka.State.make Plain in
   let entries = Yuka.State.make (parse value) in
   let current = Yuka.State.make "" in
@@ -141,7 +140,7 @@ let[@client] make ~(name : string) ~(id : string) ~(form : string option) ~(valu
       match Yuka.State.get mode with
       | Plain ->
           Yuka.element "input"
-            (with_form
+            (
                [ Yuka.attr "id" id; Yuka.attr "name" name; Yuka.attr "value" value; Yuka.attr "class" "tag-text";
                  Yuka.attr "placeholder" "Enter Tags"; Yuka.attr "aria-label" "Tags"; Yuka.attr "autocomplete" "off" ])
             []
@@ -149,7 +148,7 @@ let[@client] make ~(name : string) ~(id : string) ~(form : string option) ~(valu
           Yuka.element "div" [ Yuka.attr "class" "tag-input" ]
             [
               Yuka.element "input"
-                (with_form
+                (
                    [ Yuka.attr "type" "hidden"; Yuka.attr "id" id; Yuka.attr "name" name; Yuka.hole_attr "value" (fun () -> Some (full ())) ])
                 [];
               Yuka.hole (fun () ->

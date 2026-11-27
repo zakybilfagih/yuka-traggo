@@ -1,0 +1,34 @@
+(* Every form of the web UI that changes something (Actions): a Yuka.Form
+   of the action named [action], around the fields the page renders
+   ([children]), in a div of [class_]. With no JavaScript it posts and the
+   server answers 303; in the browser it submits through the action with no
+   page load, shows the errors in place, and then makes a client navigation
+   to the answer's page, unless the answer says to stay. The form element
+   itself takes no box (display: contents), so the div of [class_] lays out
+   as the form did. [key]: a different one for each form of one action on a
+   page. *)
+
+let alert form =
+  Yuka.hole (fun () ->
+      match Yuka.State.get (Yuka.Form.errors form) with
+      | [] -> Yuka.empty
+      | errors -> <p class_="alert" role=`alert>(Yuka.text (String.concat ", " (List.map snd errors)))</p>)
+
+let on_ok (a : Actions.answer) =
+  if not a.stay then
+    let same = a.go = !Platform.pathname () || (match String.index_opt a.go '?' with Some i -> String.sub a.go 0 i | None -> a.go) = !Platform.pathname () in
+    Yuka.Browser.navigate ~replace:same ~keep_scroll:same a.go
+
+let[@client] make ~(action : string) ~(key : string) ~(class_ : string) ~children () =
+  let body form = <div class_>(alert form) children</div> in
+  match action with
+  | "act" -> <Yuka.Form action=Actions.act key on_ok>(body)</Yuka.Form>
+  | "device_save" -> <Yuka.Form action=Actions.device_save key on_ok>(body)</Yuka.Form>
+  | "user_save" -> <Yuka.Form action=Actions.user_save key on_ok>(body)</Yuka.Form>
+  | "tag_save" -> <Yuka.Form action=Actions.tag_save key on_ok>(body)</Yuka.Form>
+  | "dashboard_save" -> <Yuka.Form action=Actions.dashboard_save key on_ok>(body)</Yuka.Form>
+  | "span_save" -> <Yuka.Form action=Actions.span_save key on_ok>(body)</Yuka.Form>
+  | "settings" -> <Yuka.Form action=Actions.settings key on_ok>(body)</Yuka.Form>
+  | "range_save" -> <Yuka.Form action=Actions.range_save key on_ok>(body)</Yuka.Form>
+  | "entry_save" -> <Yuka.Form action=Actions.entry_save key on_ok>(body)</Yuka.Form>
+  | _ -> Yuka.text ("unknown form " ^ action)

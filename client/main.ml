@@ -19,29 +19,29 @@ let setup : unit -> unit =
   document.documentElement.classList.add("js");
 }|}]
 
-(* The time span cards save on each change, as Traggo's: the form posts in
-   the background with the header yuka-autosave, and the server answers the
-   page to go to. Only an answer other than the list itself (an error, the
-   page to create a tag, or the calendar, which shows the change) is
-   followed, as a client navigation. A GET form with the class autoget
-   (the editable ranges of a dashboard) goes to its URL on each change. *)
+(* The forms with the class autosave (a time span card, the settings, a
+   range of a dashboard) submit on each change, through their Yuka.Form
+   (the Post_form island), with no page load. A GET form with the class
+   autoget (the editable ranges of a dashboard) goes to its URL on each
+   change. *)
 let autosave : (string -> unit) -> unit =
   [%mel.raw
     {|function (go) {
   document.addEventListener("change", function (e) {
-    var t = e.target, f = t && (t.form || (t.closest && t.closest("form")));
-    if (f && f.classList.contains("autoget")) {
-      var q = new URLSearchParams(new FormData(f)).toString();
-      go(f.getAttribute("action") + (q ? "?" + q : ""));
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var g = t.form && t.form.classList.contains("autoget") ? t.form : null;
+    if (g) {
+      var q = new URLSearchParams(new FormData(g)).toString();
+      go(g.getAttribute("action") + (q ? "?" + q : ""));
       return;
     }
-    if (!f || !f.classList.contains("autosave")) return;
-    var body = new URLSearchParams(new FormData(f));
-    fetch(f.action, { method: "POST", body: body, headers: { "yuka-autosave": "1" }, credentials: "same-origin" })
-      .then(function (r) { return r.ok ? r.text() : Promise.reject(r.status) })
-      .then(function (to) { if (to !== location.pathname) go(to) }, function () { location.reload() });
+    var a = t.closest(".autosave"), f = a && a.closest("form");
+    if (f) f.requestSubmit();
   });
 }|}]
+
+let pathname : unit -> string = [%mel.raw {|function () { return location.pathname }|}]
 
 (* The drag of the calendar (Calendar_drag): FullCalendar's select (at
    least 20px, as its selectMinDistance) posts a new span, a drag of an
@@ -195,6 +195,7 @@ let () =
   dashboard_drag go;
   Platform.calendar := calendar;
   Platform.now := now;
+  Platform.pathname := pathname;
   Platform.every := every;
   Platform.changed := changed;
   Yuka.render ~islands:Yuka_islands.registry ~transitions:true ()

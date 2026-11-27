@@ -16,3 +16,6 @@ let changed : (string -> unit) ref = ref (fun _ -> ())
     [go] navigates to the page that a save answers. Gives the function that
     stops it. *)
 let calendar : (string -> (string -> unit) -> unit -> unit) ref = ref (fun _ _ () -> ())
+
+(** The path of the page, without its query. *)
+let pathname : (unit -> string) ref = ref (fun () -> "")

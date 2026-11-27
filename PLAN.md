@@ -95,6 +95,12 @@ except where a decision below says otherwise.
 - A close copy of Traggo's Material-UI look and its themes: `GruvboxDark`,
   `GruvboxLight`, `MaterialDark`, `MaterialLight`.
 - Every page and form works without JavaScript; islands add the rest.
+- Forms that change data are Yuka.Form actions (`shared/actions.ml`, the
+  `Post_form` island): without JavaScript they post and get a 303, or the
+  page again with its errors (422); with it they submit with no page load
+  and show errors in place. Sign-in and sign-out stay plain posts, since
+  they set and drop the session cookie, and the drags of the calendar and
+  the dashboard post in the background.
 - **Timer**: several timers may run at once, ticking at the top of the list,
   with continue (a new span with the same tags) and stop. The ticking is an
   island; the server stores only start and stop. No live sync between tabs or

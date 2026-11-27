@@ -862,7 +862,6 @@ body {
 .range-chip .range-name { flex-basis: 100%; font-size: .875rem; font-weight: 500; }
 .range-chip .standard-input { width: 120px; font-size: .8125rem; border: 0; background: none; color: var(--text); padding: 4px 0; }
 .range-chip.editing .standard-input { width: 170px; border-bottom: 1px solid var(--input-border); font-size: .875rem; }
-.range-form { display: flex; flex-direction: column; }
 .range-bounds { display: flex; align-items: center; }
 .range-arrow { display: inline-flex; margin: 0 10px; }
 .range-chip .more-menu { position: relative; }
@@ -926,3 +925,20 @@ body {
 .pos-row > span { width: 60px; }
 .pos-field { display: flex; align-items: center; gap: 2px; }
 .pos-field .standard-input { width: 56px; }
+
+/* Yuka.Form (the Post_form island): the form takes no box, its div lays
+   out as the form did. */
+form[data-yuka-action] { display: contents; }
+.tracker-fields { display: contents; }
+/* A table row in edit mode: its form's cells are the row's cells. */
+.edit-row { position: relative; }
+.edit-row > .edit-cell, .edit-row .row-form { display: contents; }
+.edit-row .cell { display: table-cell; padding: 16px; font-size: 0.875rem; line-height: 1.43; border-bottom: 1px solid var(--divider); height: 81px; vertical-align: middle; text-align: left; }
+.edit-row .cell.actions { text-align: right; white-space: nowrap; }
+.edit-row .cell.number { text-align: right; }
+.edit-row .alert { position: absolute; left: 0; right: 0; top: 100%; z-index: 2; margin: 0; }
+.span-form { display: flex; flex-direction: column; }
+.span-form > .save-button { order: 2; align-self: flex-end; }
+.range-form { display: flex; align-items: center; }
+.range-fields { display: flex; flex-direction: column; }
+.range-chip > .inline-form, .cal-start > div { display: contents; }

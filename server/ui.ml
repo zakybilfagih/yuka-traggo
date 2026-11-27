@@ -97,11 +97,6 @@ let revealed (s : session) = function
       | Some (user, token, until) when user = s.user.id && until > Unix.gettimeofday () -> Some token
       | _ -> None)
 
-(** As [posted], for an admin only (auth/hasrole.go's ADMIN role): other
-    users get 403, as Traggo's "permission denied". *)
-let posted_admin req f =
-  posted req (fun s fields -> if s.user.admin then f s fields else Yuka.Server.text ~status:403 "permission denied")
-
 (** A local path to go back to, never another site. *)
 let safe_next = function
   | Some n when String.length n > 0 && n.[0] = '/' && not (String.length n > 1 && (n.[1] = '/' || n.[1] = '\\')) -> n

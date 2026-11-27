@@ -18,10 +18,9 @@ let local_format = "YYYY-MM-DDTHH:mm"
 let of_local s =
   Locale.parse "YYYY-MM-DD HH:mm" ~default:0. (String.map (fun c -> if c = 'T' then ' ' else c) s)
 
-let[@client] make ~(name : string) ~(id : string) ~(form : string option) ~(value : string) ~(label : string)
+let[@client] make ~(name : string) ~(id : string) ~(value : string) ~(label : string)
     ~(show_date : bool) ~(locale : string) ~(first_day : int) () =
   let locale = Locale.of_string locale in
-  let with_form attrs = match form with Some f -> Yuka.attr "form" f :: attrs | None -> attrs in
   let fmt = Locale.input_format locale ~show_date in
   let twelve = Locale.twelve_hour locale in
   let mode = Yuka.State.make Native in
@@ -160,7 +159,7 @@ let[@client] make ~(name : string) ~(id : string) ~(form : string option) ~(valu
             [
               Yuka.element "span" [] [ Yuka.text label ];
               Yuka.element "input"
-                (with_form
+                (
                    [ Yuka.attr "type" "datetime-local"; Yuka.attr "name" name; Yuka.attr "value" value; Yuka.attr "aria-label" label ])
                 [];
             ]
@@ -192,7 +191,7 @@ let[@client] make ~(name : string) ~(id : string) ~(form : string option) ~(valu
                     [];
                 ];
               Yuka.element "input"
-                (with_form
+                (
                    [ Yuka.attr "type" "hidden"; Yuka.attr "id" id; Yuka.attr "name" name;
                      Yuka.hole_attr "value" (fun () -> Some (Locale.format locale local_format (Yuka.State.get time))) ])
                 [];

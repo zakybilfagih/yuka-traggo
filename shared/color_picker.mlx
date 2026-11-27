@@ -1,12 +1,10 @@
 (* react-color's SliderPicker of Traggo's tag dialogs: a hue slider and
    five swatches of that hue. The value posts as [color] from a native
-   color input, which alone works without JavaScript. [form]: the id of a
-   form outside, for the inline edit of a table row. *)
+   color input, which alone works without JavaScript. *)
 
-let[@client] make ~(color : string) ~(form : string option) () =
+let[@client] make ~(color : string) () =
+  let hue = Yuka.State.make (Color.hue color) in
   let color = Yuka.State.make color in
-  let hue = Yuka.State.make (Color.hue (Yuka.State.get color)) in
-  let with_form attrs = match form with Some f -> Yuka.attr "form" f :: attrs | None -> attrs in
   Yuka.element "div" [ Yuka.attr "class" "color-picker" ]
     [
       Yuka.element "input"
@@ -31,12 +29,11 @@ let[@client] make ~(color : string) ~(form : string option) () =
                    [])
                Color.swatch_lightness));
       Yuka.element "input"
-        (with_form
-           [ Yuka.attr "type" "color"; Yuka.attr "name" "color"; Yuka.attr "class" "color-input"; Yuka.attr "aria-label" "Color";
-             Yuka.hole_attr "value" (fun () -> Some (Yuka.State.get color));
-             Yuka.on "input" (fun e ->
-                 let c = Yuka.Event.target_value e in
-                 Yuka.State.set color c;
-                 Yuka.State.set hue (Color.hue c)) ])
+        [ Yuka.attr "type" "color"; Yuka.attr "name" "color"; Yuka.attr "class" "color-input"; Yuka.attr "aria-label" "Color";
+          Yuka.hole_attr "value" (fun () -> Some (Yuka.State.get color));
+          Yuka.on "input" (fun e ->
+              let c = Yuka.Event.target_value e in
+              Yuka.State.set color c;
+              Yuka.State.set hue (Color.hue c)) ]
         [];
     ]
