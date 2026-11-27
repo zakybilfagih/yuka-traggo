@@ -52,7 +52,6 @@ let days ~view ~first_day date =
   | Day -> ([ date ], 1)
 
 let short_months = [| "Jan"; "Feb"; "Mar"; "Apr"; "May"; "Jun"; "Jul"; "Aug"; "Sep"; "Oct"; "Nov"; "Dec" |]
-let short_weekdays = [| "Sun"; "Mon"; "Tue"; "Wed"; "Thu"; "Fri"; "Sat" |]
 
 (** FullCalendar's title: "Nov 23 – 29, 2026", "Nov 27 – Dec 3, 2026",
     "Dec 28, 2026 – Jan 3, 2027", or for a day "November 27, 2026". [first]
@@ -69,17 +68,14 @@ let title ~view ~first ~last =
         Printf.sprintf "%s %d – %s %d, %d" short_months.(a.tm_mon) a.tm_mday short_months.(b.tm_mon) b.tm_mday (y a)
       else Printf.sprintf "%s %d – %d, %d" short_months.(a.tm_mon) a.tm_mday b.tm_mday (y a)
 
-(** The column header, moment's "DD ddd": "27 Fri". *)
-let column_header d = Printf.sprintf "%02d %s" (tm d).tm_mday short_weekdays.(weekday d)
+(** The column header, moment's "DD ddd" in the date locale: "27 Fri". *)
+let column_header ~locale d = App_shared.Locale.format locale "DD ddd" (day_start d)
 
-(** moment's "LT" in English: "9:00 AM". *)
-let lt t =
-  let tm = Unix.gmtime t in
-  let h = tm.tm_hour mod 12 in
-  Printf.sprintf "%d:%02d %s" (if h = 0 then 12 else h) tm.tm_min (if tm.tm_hour < 12 then "AM" else "PM")
+(** moment's "LT" in the date locale: "9:00 AM", "09:00". *)
+let lt ~locale t = App_shared.Locale.format locale "LT" t
 
 (** The axis label of the hour [h]. *)
-let hour_label h = lt (Float.of_int (h * 3600))
+let hour_label ~locale h = lt ~locale (Float.of_int (h * 3600))
 
 (** The part of [start, end_) on the day [d], in seconds since its start;
     [None] when the span is not on it. A span of no length shows on the day
@@ -105,7 +101,7 @@ let content ~start ~end_ ~has_end ~title =
   else if lines = 2 then if has_end then Date_single else Clamp 2
   else Date_clamp (lines - 1)
 
-let date_line ~start ~end_ ~has_end = lt start ^ " - " ^ if has_end then lt end_ else "now"
+let date_line ~locale ~start ~end_ ~has_end = lt ~locale start ^ " - " ^ if has_end then lt ~locale end_ else "now"
 
 (** FullCalendar's placement of events that overlap on a day: each gets a
     lane, and all events of a group that overlaps get the group's count of

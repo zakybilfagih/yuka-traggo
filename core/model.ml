@@ -55,3 +55,28 @@ type time_span = {
   note : string;
   span_tags : (string * string) list;
 }
+
+(** A user's settings (model/setting.go), as setting/get.go and
+    usersettings.go read them: [first_day] 0 for Sunday. *)
+type input_style = Fancy | Native
+
+type settings = { theme : string; date_locale : App_shared.Locale.t; first_day : int; input_style : input_style }
+
+(* The order of Traggo's GraphQL enums, which its selects list. *)
+let themes = [ "GruvboxDark"; "GruvboxLight"; "MaterialDark"; "MaterialLight" ]
+let weekdays = [| "Sunday"; "Monday"; "Tuesday"; "Wednesday"; "Thursday"; "Friday"; "Saturday" |]
+
+(** setting/get.go's defaults, for a user without a row. *)
+let default_settings = { theme = "GruvboxDark"; date_locale = App_shared.Locale.American; first_day = 1; input_style = Fancy }
+
+let theme_of_string s = if List.mem s themes then s else "GruvboxDark"
+
+(** FirstDayOfTheWeekTimeWeekday: a name not in its map is Go's zero weekday, Sunday. *)
+let weekday_of_string s =
+  let rec go i = if i = 7 then 0 else if weekdays.(i) = s then i else go (i + 1) in
+  go 0
+
+let input_style_of_string = function "Native" -> Native | _ -> Fancy
+let input_style_to_string = function Native -> "Native" | Fancy -> "Fancy"
+
+let dark_theme t = not (String.ends_with ~suffix:"Light" t)

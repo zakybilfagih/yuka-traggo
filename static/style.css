@@ -754,3 +754,95 @@ body {
 
 /* The element that a client navigation focuses (Yuka sets tabindex=-1). */
 [tabindex="-1"]:focus { outline: none; }
+
+/* Settings: setting/SettingsPage.tsx, a Paper of 500px with four Selects */
+
+.settings-paper { max-width: 500px; margin: 0 auto; padding: 8px 16px 24px; }
+.select-field { display: block; margin: 16px 0 8px; }
+.select-field span { display: block; color: var(--muted); font-size: 0.75rem; }
+.select-field select {
+  width: 100%;
+  padding: 6px 0 7px;
+  border: 0;
+  border-bottom: 1px solid var(--input-border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+}
+.select-field select:focus { outline: none; border-bottom: 2px solid var(--primary); padding-bottom: 6px; }
+
+/* notistack's success snackbar, bottom left */
+.snackbar {
+  position: fixed;
+  left: 24px;
+  bottom: 24px;
+  z-index: 1400;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 288px;
+  padding: 6px 16px;
+  min-height: 48px;
+  border-radius: 4px;
+  background: #43a047;
+  color: #fff;
+  box-shadow: 0 3px 5px -1px rgba(0, 0, 0, 0.2), 0 6px 10px 0 rgba(0, 0, 0, 0.14), 0 1px 18px 0 rgba(0, 0, 0, 0.12);
+  animation: snackbar 5s forwards;
+  pointer-events: none;
+}
+.snackbar svg { width: 20px; height: 20px; }
+@keyframes snackbar { 0%, 85% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+
+/* The Fancy datetime input: KeyboardDateTimePicker, its inline picker */
+
+.fancy-date { position: relative; display: inline-flex; align-items: center; }
+.fancy-date > .icon-button { padding: 8px; margin-right: 4px; }
+.time-field.fancy input { width: auto; }
+
+.picker {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 1300;
+  width: 320px;
+  overflow: hidden;
+  box-shadow: 0 5px 5px -3px rgba(0, 0, 0, 0.2), 0 8px 10px 1px rgba(0, 0, 0, 0.14), 0 3px 14px 2px rgba(0, 0, 0, 0.12);
+}
+
+.picker button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.picker-header { display: flex; justify-content: space-between; align-items: center; padding: 16px; background: var(--paper); filter: brightness(1.15); }
+.picker-date { display: flex; flex-direction: column; }
+.picker-year { color: var(--muted); font-size: 1rem; }
+.picker-header .picker-day { padding: 0; font-size: 2.125rem; color: var(--muted); }
+.picker-time { display: flex; align-items: center; }
+.picker-header .picker-big { padding: 0; font-size: 3rem; font-weight: 400; color: var(--muted); }
+.picker-colon { font-size: 3rem; color: var(--muted); margin: 0 2px; }
+.picker-ampm { display: flex; flex-direction: column; margin-left: 12px; }
+.picker-header .picker-small { padding: 0; font-size: 1.125rem; color: var(--muted); }
+.picker-header .active { color: var(--text); }
+
+.picker-tabs { display: flex; background: var(--paper); filter: brightness(1.15); }
+.picker-tabs .picker-tab { flex: 1; padding: 8px; border-bottom: 2px solid transparent; }
+.picker-tabs .picker-tab.active { border-bottom-color: var(--primary); }
+
+.picker-month { padding: 8px; }
+.picker-month-head { display: flex; justify-content: space-between; align-items: center; font-size: 1rem; }
+.picker-days { display: grid; grid-template-columns: repeat(7, 36px); justify-content: center; gap: 2px 4px; }
+.picker-weekday { color: var(--muted); font-size: 0.75rem; text-align: center; line-height: 36px; }
+.picker .picker-cell { width: 36px; height: 36px; border-radius: 50%; font-size: 0.875rem; }
+.picker .picker-cell:hover { background: var(--hover); }
+.picker .picker-cell.selected { background: var(--primary); color: var(--on-primary); }
+
+.picker-clock { position: relative; width: 260px; height: 260px; margin: 16px auto; border-radius: 50%; background: var(--hover); }
+.picker .picker-number {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 0.875rem;
+}
+.picker .picker-number:hover { background: var(--selected); }
+.picker .picker-number.selected { background: var(--primary); color: var(--on-primary); }
+.js .settings-paper .dialog-actions { display: none; }

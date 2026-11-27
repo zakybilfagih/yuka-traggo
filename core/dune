@@ -1,6 +1,7 @@
 (library
  (name traggo_core)
  (libraries
+  app_shared
   caqti
   caqti.classic
   caqti-lwt

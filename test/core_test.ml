@@ -100,8 +100,68 @@ let test_expiry () =
     (List.sort compare (List.map (fun (d : Model.device) -> d.id) (run (Db.devices_of_user u.id))))
 
 (* moment.js 2's fromNow, at the edges of its thresholds. *)
+(* Expected: moment 2.30.1 in node, with en, en (the 24h longDateFormat of
+   UserSettingsProvider.tsx), de, en-au and en-gb; patterns "dddd, LL",
+   "DD ddd", "LT", "L", "l", "lll", "llll", "LTS". *)
+let test_locale () =
+  let open App_shared.Locale in
+  let pats = [ "dddd, LL"; "DD ddd"; "LT"; "L"; "l"; "lll"; "llll"; "LTS" ] in
+  List.iter
+    (fun (locale, t, expected) ->
+      List.iter2
+        (fun pat e -> Alcotest.(check string) (Printf.sprintf "%s %.0f %s" (to_string locale) t pat) e (format locale pat t))
+        pats expected)
+    [
+(American, 1795770300., ["Friday, November 27, 2026"; "27 Fri"; "9:05 AM"; "11/27/2026"; "11/27/2026"; "Nov 27, 2026 9:05 AM"; "Fri, Nov 27, 2026 9:05 AM"; "9:05:00 AM"]);
+(American, 1772323200., ["Sunday, March 1, 2026"; "01 Sun"; "12:00 AM"; "03/01/2026"; "3/1/2026"; "Mar 1, 2026 12:00 AM"; "Sun, Mar 1, 2026 12:00 AM"; "12:00:00 AM"]);
+(American, 1709209800., ["Thursday, February 29, 2024"; "29 Thu"; "12:30 PM"; "02/29/2024"; "2/29/2024"; "Feb 29, 2024 12:30 PM"; "Thu, Feb 29, 2024 12:30 PM"; "12:30:00 PM"]);
+(American, 946684740., ["Friday, December 31, 1999"; "31 Fri"; "11:59 PM"; "12/31/1999"; "12/31/1999"; "Dec 31, 1999 11:59 PM"; "Fri, Dec 31, 1999 11:59 PM"; "11:59:00 PM"]);
+(American, 1777813620., ["Sunday, May 3, 2026"; "03 Sun"; "1:07 PM"; "05/03/2026"; "5/3/2026"; "May 3, 2026 1:07 PM"; "Sun, May 3, 2026 1:07 PM"; "1:07:00 PM"]);
+(American24h, 1795770300., ["Friday, November 27, 2026"; "27 Fri"; "09:05"; "11/27/2026"; "11/27/2026"; "Nov 27, 2026 09:05"; "Fri, Nov 27, 2026 09:05"; "09:05:00"]);
+(American24h, 1772323200., ["Sunday, March 1, 2026"; "01 Sun"; "00:00"; "03/01/2026"; "3/1/2026"; "Mar 1, 2026 00:00"; "Sun, Mar 1, 2026 00:00"; "00:00:00"]);
+(American24h, 1709209800., ["Thursday, February 29, 2024"; "29 Thu"; "12:30"; "02/29/2024"; "2/29/2024"; "Feb 29, 2024 12:30"; "Thu, Feb 29, 2024 12:30"; "12:30:00"]);
+(American24h, 946684740., ["Friday, December 31, 1999"; "31 Fri"; "23:59"; "12/31/1999"; "12/31/1999"; "Dec 31, 1999 23:59"; "Fri, Dec 31, 1999 23:59"; "23:59:00"]);
+(American24h, 1777813620., ["Sunday, May 3, 2026"; "03 Sun"; "13:07"; "05/03/2026"; "5/3/2026"; "May 3, 2026 13:07"; "Sun, May 3, 2026 13:07"; "13:07:00"]);
+(German, 1795770300., ["Freitag, 27. November 2026"; "27 Fr."; "09:05"; "27.11.2026"; "27.11.2026"; "27. Nov. 2026 09:05"; "Fr., 27. Nov. 2026 09:05"; "09:05:00"]);
+(German, 1772323200., ["Sonntag, 1. März 2026"; "01 So."; "00:00"; "01.03.2026"; "1.3.2026"; "1. März 2026 00:00"; "So., 1. März 2026 00:00"; "00:00:00"]);
+(German, 1709209800., ["Donnerstag, 29. Februar 2024"; "29 Do."; "12:30"; "29.02.2024"; "29.2.2024"; "29. Feb. 2024 12:30"; "Do., 29. Feb. 2024 12:30"; "12:30:00"]);
+(German, 946684740., ["Freitag, 31. Dezember 1999"; "31 Fr."; "23:59"; "31.12.1999"; "31.12.1999"; "31. Dez. 1999 23:59"; "Fr., 31. Dez. 1999 23:59"; "23:59:00"]);
+(German, 1777813620., ["Sonntag, 3. Mai 2026"; "03 So."; "13:07"; "03.05.2026"; "3.5.2026"; "3. Mai 2026 13:07"; "So., 3. Mai 2026 13:07"; "13:07:00"]);
+(Australian, 1795770300., ["Friday, 27 November 2026"; "27 Fri"; "9:05 AM"; "27/11/2026"; "27/11/2026"; "27 Nov 2026 9:05 AM"; "Fri, 27 Nov 2026 9:05 AM"; "9:05:00 AM"]);
+(Australian, 1772323200., ["Sunday, 1 March 2026"; "01 Sun"; "12:00 AM"; "01/03/2026"; "1/3/2026"; "1 Mar 2026 12:00 AM"; "Sun, 1 Mar 2026 12:00 AM"; "12:00:00 AM"]);
+(Australian, 1709209800., ["Thursday, 29 February 2024"; "29 Thu"; "12:30 PM"; "29/02/2024"; "29/2/2024"; "29 Feb 2024 12:30 PM"; "Thu, 29 Feb 2024 12:30 PM"; "12:30:00 PM"]);
+(Australian, 946684740., ["Friday, 31 December 1999"; "31 Fri"; "11:59 PM"; "31/12/1999"; "31/12/1999"; "31 Dec 1999 11:59 PM"; "Fri, 31 Dec 1999 11:59 PM"; "11:59:00 PM"]);
+(Australian, 1777813620., ["Sunday, 3 May 2026"; "03 Sun"; "1:07 PM"; "03/05/2026"; "3/5/2026"; "3 May 2026 1:07 PM"; "Sun, 3 May 2026 1:07 PM"; "1:07:00 PM"]);
+(British, 1795770300., ["Friday, 27 November 2026"; "27 Fri"; "09:05"; "27/11/2026"; "27/11/2026"; "27 Nov 2026 09:05"; "Fri, 27 Nov 2026 09:05"; "09:05:00"]);
+(British, 1772323200., ["Sunday, 1 March 2026"; "01 Sun"; "00:00"; "01/03/2026"; "1/3/2026"; "1 Mar 2026 00:00"; "Sun, 1 Mar 2026 00:00"; "00:00:00"]);
+(British, 1709209800., ["Thursday, 29 February 2024"; "29 Thu"; "12:30"; "29/02/2024"; "29/2/2024"; "29 Feb 2024 12:30"; "Thu, 29 Feb 2024 12:30"; "12:30:00"]);
+(British, 946684740., ["Friday, 31 December 1999"; "31 Fri"; "23:59"; "31/12/1999"; "31/12/1999"; "31 Dec 1999 23:59"; "Fri, 31 Dec 1999 23:59"; "23:59:00"]);
+(British, 1777813620., ["Sunday, 3 May 2026"; "03 Sun"; "13:07"; "03/05/2026"; "3/5/2026"; "3 May 2026 13:07"; "Sun, 3 May 2026 13:07"; "13:07:00"])
+    ];
+  (* The Fancy input: DateTimeSelector's format, typed back. *)
+  let t = Option.get (App_shared.Date_input.of_local "2026-11-27T09:05") in
+  Alcotest.(check string) "american time" "h:mm a" (input_format American ~show_date:false);
+  Alcotest.(check string) "american date" "MM/DD/YYYY h:mm a" (input_format American ~show_date:true);
+  Alcotest.(check string) "german date" "DD.MM.YYYY HH:mm" (input_format German ~show_date:true);
+  Alcotest.(check string) "shown" "9:05 am" (format American (input_format American ~show_date:false) t);
+  let parsed locale ~show_date text = Option.map (format locale "YYYY-MM-DD HH:mm") (parse (input_format locale ~show_date) ~default:t text) in
+  Alcotest.(check (option string)) "pm keeps the date" (Some "2026-11-27 21:30") (parsed American ~show_date:false "9:30 pm");
+  Alcotest.(check (option string)) "12 am" (Some "2026-11-27 00:15") (parsed American ~show_date:false "12:15 AM");
+  Alcotest.(check (option string)) "12 pm" (Some "2026-11-27 12:15") (parsed American ~show_date:false "12:15 pm");
+  Alcotest.(check (option string)) "us date" (Some "2026-12-01 08:00") (parsed American ~show_date:true "12/01/2026 8:00 am");
+  Alcotest.(check (option string)) "german" (Some "2026-02-03 17:45") (parsed German ~show_date:true "03.02.2026 17:45");
+  Alcotest.(check (option string)) "british d/m" (Some "2026-02-03 17:45") (parsed British ~show_date:true "03/02/2026 17:45");
+  Alcotest.(check (option string)) "no 30 feb" None (parsed German ~show_date:true "30.02.2026 17:45");
+  Alcotest.(check (option string)) "no minute 60" None (parsed British ~show_date:false "10:60");
+  Alcotest.(check (option string)) "junk" None (parsed American ~show_date:false "soon");
+  Alcotest.(check (option string)) "trailing junk" None (parsed British ~show_date:false "10:30x");
+  Alcotest.(check bool) "civil round trip" true
+    (List.for_all (fun d -> days_of_civil (let y, _, _ = civil_of_days d in y) (let _, m, _ = civil_of_days d in m) (let _, _, dd = civil_of_days d in dd) = d)
+       [ -719468; -1; 0; 59; 11016; 20419; 2932896 ]);
+  Alcotest.(check (list string)) "unknown locales" [ "American24h"; "American" ] (List.map (fun s -> to_string (of_string s)) [ "English24h"; "Klingon" ])
+
 let test_relative_time () =
-  let ago s = Relative_time.ago ~now:1e9 (1e9 -. s) in
+  let ago s = App_shared.Locale.from_now American ~now:1e9 (1e9 -. s) in
   List.iter
     (fun (s, expected) -> Alcotest.(check string) (string_of_float s) expected (ago s))
     [
@@ -111,9 +171,37 @@ let test_relative_time () =
       (26. *. 86400., "a month ago"); (60. *. 86400., "2 months ago"); (400. *. 86400., "a year ago");
       (800. *. 86400., "2 years ago");
     ];
-  Alcotest.(check string) "future" "in an hour" (Relative_time.ago ~now:0. 3600.)
+  Alcotest.(check string) "future" "in an hour" (App_shared.Locale.from_now American ~now:0. 3600.);
+  (* Expected: moment 2.30.1's de locale in node. *)
+  List.iter
+    (fun (s, expected) -> Alcotest.(check string) ("de " ^ string_of_float s) expected (App_shared.Locale.from_now German ~now:1e9 (1e9 -. s)))
+    [ (5., "vor ein paar Sekunden"); (50., "vor einer Minute"); (100., "vor 2 Minuten"); (3000., "vor einer Stunde");
+      (7200., "vor 2 Stunden"); (90000., "vor einem Tag"); (259200., "vor 3 Tagen"); (3456000., "vor einem Monat");
+      (34560000., "vor einem Jahr"); (69120000., "vor 2 Jahren"); (-172800., "in 2 Tagen") ]
 
 (* user/remove.go: deleting a user deletes its devices, by the foreign keys. *)
+let exec sql = run (Db.use (fun (module C : Caqti_lwt.CONNECTION) -> C.exec ((Caqti_type.unit ->. Caqti_type.unit) sql) ()))
+
+(* setting/get_test.go and usersettings_test.go: defaults without a row,
+   the stored strings, and unknown values as Traggo reads them. *)
+let test_settings () =
+  run (Db.connect (temp_db ()));
+  let u = run (Db.create_user ~name:"s" ~pass:"" ~admin:false) in
+  Alcotest.(check bool) "defaults" true (run (Db.settings u.id) = Model.default_settings);
+  let s = { Model.theme = "GruvboxLight"; date_locale = App_shared.Locale.German; first_day = 0; input_style = Model.Native } in
+  run (Db.save_settings u.id s);
+  Alcotest.(check bool) "saved" true (run (Db.settings u.id) = s);
+  run (Db.save_settings u.id { s with theme = "MaterialDark" });
+  Alcotest.(check string) "updated" "MaterialDark" (run (Db.settings u.id)).theme;
+  let rows = run (Db.use (fun (module C : Caqti_lwt.CONNECTION) ->
+      C.collect_list ((Caqti_type.int ->* Caqti_type.(t4 string string string string))
+        "SELECT theme, date_locale, first_day_of_the_week, date_time_input_style FROM user_settings WHERE user_id = ?") u.id)) in
+  Alcotest.(check (list (pair (pair string string) (pair string string)))) "as Traggo stores them"
+    [ (("MaterialDark", "German"), ("Sunday", "Native")) ] (List.map (fun (a, b, c, d) -> ((a, b), (c, d))) rows);
+  exec (Printf.sprintf "UPDATE user_settings SET theme = 'Pink', date_locale = 'English24h', first_day_of_the_week = '', date_time_input_style = NULL WHERE user_id = %d" u.id);
+  Alcotest.(check bool) "unknown values" true
+    (run (Db.settings u.id) = { Model.theme = "GruvboxDark"; date_locale = App_shared.Locale.American24h; first_day = 0; input_style = Model.Fancy })
+
 let test_user_delete () =
   run (Db.connect (temp_db ()));
   let u = run (Db.create_user ~name:"gone" ~pass:"" ~admin:false) in
@@ -127,7 +215,6 @@ let test_user_delete () =
   Alcotest.(check (list (pair string bool))) "users" [ ("renamed", false) ]
     (List.map (fun (x : Model.user) -> (x.name, x.admin)) (run (Db.users ())))
 
-let exec sql = run (Db.use (fun (module C : Caqti_lwt.CONNECTION) -> C.exec ((Caqti_type.unit ->. Caqti_type.unit) sql) ()))
 
 (* tag/*.go: usages, lower-case keys, duplicates, rename carried into time
    spans and dashboard entries, delete refused while a dashboard uses it. *)
@@ -222,9 +309,9 @@ let test_calendar () =
   Alcotest.(check (option int)) "no 30 February" None (date_of_string "2026-02-30");
   Alcotest.(check (option string)) "leap day" (Some "2024-02-29") (Option.map date_to_string (date_of_string "2024-02-29"));
   Alcotest.(check (option int)) "junk" None (date_of_string "27-11-2026");
-  Alcotest.(check string) "header" "27 Fri" (column_header (date "2026-11-27"));
-  Alcotest.(check string) "header pads" "01 Tue" (column_header (date "2026-12-01"));
-  Alcotest.(check (list string)) "LT" [ "12:00 AM"; "9:00 AM"; "12:00 PM"; "1:05 PM" ] (List.map lt [ 0.; 32400.; 43200.; 47100. ]);
+  Alcotest.(check string) "header" "27 Fri" (column_header ~locale:App_shared.Locale.American (date "2026-11-27"));
+  Alcotest.(check string) "header pads" "01 Tue" (column_header ~locale:App_shared.Locale.American (date "2026-12-01"));
+  Alcotest.(check (list string)) "LT" [ "12:00 AM"; "9:00 AM"; "12:00 PM"; "1:05 PM" ] (List.map (lt ~locale:App_shared.Locale.American) [ 0.; 32400.; 43200.; 47100. ]);
   (* 23:00 to 01:00 is on two days; a span that ends at midnight is not on the next. *)
   let d = date "2026-11-27" in
   let st = day_start d +. 82800. in
@@ -241,8 +328,8 @@ let test_calendar () =
   Alcotest.(check bool) "30m timer" true (lines 1800. false = Clamp 2);
   Alcotest.(check bool) "29m" true (lines 1740. true = Single_title);
   Alcotest.(check bool) "untagged" true (content ~start:0. ~end_:600. ~has_end:true ~title:"" = Single_date);
-  Alcotest.(check string) "date line" "2:00 PM - 4:30 PM" (date_line ~start:50400. ~end_:59400. ~has_end:true);
-  Alcotest.(check string) "timer line" "8:00 PM - now" (date_line ~start:72000. ~end_:84540. ~has_end:false);
+  Alcotest.(check string) "date line" "2:00 PM - 4:30 PM" (date_line ~locale:App_shared.Locale.American ~start:50400. ~end_:59400. ~has_end:true);
+  Alcotest.(check string) "timer line" "8:00 PM - now" (date_line ~locale:App_shared.Locale.American ~start:72000. ~end_:84540. ~has_end:false);
   Alcotest.(check (list (pair int int))) "lanes"
     [ (0, 2); (1, 2); (0, 2); (0, 1); (0, 2); (1, 2) ]
     (lanes [ (0., 10.); (5., 15.); (12., 20.); (30., 40.); (50., 50.); (50., 60.) ]);
@@ -302,9 +389,9 @@ let test_timespan_text () =
     [ (30, "30s"); (90, "1m 30s"); (3600, "1h"); (3725, "1h 2m"); (90061, "1d 1h"); (0, "ms") ];
   let t = Option.get (Sqltime.of_string "2026-11-27 09:00:00") in
   let today = Timespan.day t in
-  Alcotest.(check string) "today" "Friday, November 27, 2026 (today)" (Timespan.heading ~today t);
-  Alcotest.(check string) "yesterday" "Friday, November 27, 2026 (yesterday)" (Timespan.heading ~today:(today + 1) t);
-  Alcotest.(check string) "older" "Friday, November 27, 2026" (Timespan.heading ~today:(today + 5) t);
+  Alcotest.(check string) "today" "Friday, November 27, 2026 (today)" (Timespan.heading ~locale:App_shared.Locale.American ~today t);
+  Alcotest.(check string) "yesterday" "Friday, November 27, 2026 (yesterday)" (Timespan.heading ~locale:App_shared.Locale.American ~today:(today + 1) t);
+  Alcotest.(check string) "older" "Friday, November 27, 2026" (Timespan.heading ~locale:App_shared.Locale.American ~today:(today + 5) t);
   Alcotest.(check (option (float 0.1))) "datetime-local" (Some t) (Timespan.of_local "2026-11-27T09:00");
   Alcotest.(check string) "to local" "2026-11-27T09:00" (Timespan.to_local t)
 
@@ -342,7 +429,9 @@ let () =
           Alcotest.test_case "device expiry" `Quick test_expiry;
           Alcotest.test_case "user delete" `Quick test_user_delete;
           Alcotest.test_case "tags" `Quick test_tags;
-          Alcotest.test_case "time spans" `Quick test_spans ]);
+          Alcotest.test_case "time spans" `Quick test_spans;
+          Alcotest.test_case "settings" `Quick test_settings ]);
+      ("locale", [ Alcotest.test_case "moment formats and input" `Quick test_locale ]);
       ("time span text", [ Alcotest.test_case "tags, durations, headings" `Quick test_timespan_text ]);
       ("color", [ Alcotest.test_case "chip, picker and events" `Quick test_color ]);
       ("calendar", [ Alcotest.test_case "views, segments, content" `Quick test_calendar ]);

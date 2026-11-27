@@ -467,3 +467,38 @@ let delete_span ~user_id id : (unit, string) result Lwt.t =
   Lwt.bind (span_by_id ~user_id id) (function
     | None -> Lwt.return (Error (Printf.sprintf "timespan with id %d does not exist" id))
     | Some _ -> Lwt.map Result.ok (use (fun (module C : Caqti_lwt.CONNECTION) -> C.exec q_delete_span id)))
+
+(* Settings: setting/get.go and usersettings.go. *)
+
+let q_settings =
+  (T.int ->? T.(t4 string string string string))
+    {|SELECT COALESCE(theme, ''), COALESCE(date_locale, ''), COALESCE(first_day_of_the_week, ''), COALESCE(date_time_input_style, '') FROM user_settings WHERE user_id = ?|}
+
+(* gorm's Save of a row with its primary key: an update, else an insert. *)
+let q_save_settings =
+  (T.(t5 int string string string string) ->. T.unit)
+    {|INSERT INTO user_settings (user_id, theme, date_locale, first_day_of_the_week, date_time_input_style) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT (user_id) DO UPDATE SET theme = excluded.theme, date_locale = excluded.date_locale,
+      first_day_of_the_week = excluded.first_day_of_the_week, date_time_input_style = excluded.date_time_input_style|}
+
+let settings user_id : Model.settings Lwt.t =
+  Lwt.map
+    (function
+      | None -> Model.default_settings
+      | Some (theme, locale, day, style) ->
+          {
+            Model.theme = Model.theme_of_string theme;
+            date_locale = App_shared.Locale.of_string locale;
+            first_day = Model.weekday_of_string day;
+            input_style = Model.input_style_of_string style;
+          })
+    (use (fun (module C : Caqti_lwt.CONNECTION) -> C.find_opt q_settings user_id))
+
+let save_settings user_id (s : Model.settings) =
+  use (fun (module C : Caqti_lwt.CONNECTION) ->
+      C.exec q_save_settings
+        ( user_id,
+          Model.theme_of_string s.theme,
+          App_shared.Locale.to_string s.date_locale,
+          Model.weekdays.(s.first_day),
+          Model.input_style_to_string s.input_style ))

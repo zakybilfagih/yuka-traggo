@@ -75,7 +75,7 @@ let[@client] make ~(name : string) ~(id : string) ~(form : string option) ~(valu
         Yuka.State.set current "";
         set_entries (Yuka.State.get entries @ [ e ])
     | `Create k ->
-        Yuka.Browser.navigate (Yuka.Router.with_query create [ ("key", k); ("back", back) ])
+        Yuka.Browser.navigate (Query.with_query create [ ("key", k); ("back", back) ])
     | `Used _ -> ()
   in
   let item_label = function

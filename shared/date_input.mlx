@@ -1,0 +1,224 @@
+(* The Fancy datetime input of Traggo's common/DateTimeSelector.tsx, a
+   KeyboardDateTimePicker of Material UI pickers: a text field in the
+   locale's format (the time, after the date when [show_date]), and a
+   button that opens a picker: a header, a month grid, and a clock of hours
+   then minutes. Each choice saves at once, as its inline variant does.
+
+   The server render, and so the page without JavaScript, is the native
+   datetime-local input of the Native style. Once the island runs, the
+   value posts as [name] from a hidden input in the same format
+   ("2026-11-27T09:00"), which gets a change event (id [id]) for autosave.
+   [locale]: a Locale name; [first_day]: of the week, 0 for Sunday. *)
+
+type mode = Native | Fancy
+type tab = Date | Hours | Minutes
+
+let local_format = "YYYY-MM-DDTHH:mm"
+
+let of_local s =
+  Locale.parse "YYYY-MM-DD HH:mm" ~default:0. (String.map (fun c -> if c = 'T' then ' ' else c) s)
+
+let[@client] make ~(name : string) ~(id : string) ~(form : string option) ~(value : string) ~(label : string)
+    ~(show_date : bool) ~(locale : string) ~(first_day : int) () =
+  let locale = Locale.of_string locale in
+  let with_form attrs = match form with Some f -> Yuka.attr "form" f :: attrs | None -> attrs in
+  let fmt = Locale.input_format locale ~show_date in
+  let twelve = Locale.twelve_hour locale in
+  let mode = Yuka.State.make Native in
+  let t0 = Option.value (of_local value) ~default:0. in
+  let time = Yuka.State.make t0 in
+  let text = Yuka.State.make (Locale.format locale fmt t0) in
+  let opened = Yuka.State.make false in
+  let tab = Yuka.State.make Date in
+  (* The month the grid shows, as its first day. *)
+  let month = Yuka.State.make t0 in
+  Yuka.Effect.after (fun () ->
+      Yuka.State.set mode Fancy;
+      Yuka.Browser.on_window "keydown" (fun event -> if Yuka.Event.key event = "Escape" then Yuka.State.set opened false));
+  let set t =
+    if t <> Yuka.State.get time then begin
+      Yuka.State.set time t;
+      Yuka.State.set text (Locale.format locale fmt t);
+      !Platform.changed id
+    end
+    else Yuka.State.set text (Locale.format locale fmt t)
+  in
+  let commit () =
+    match Locale.parse fmt ~default:(Yuka.State.get time) (Yuka.State.get text) with
+    | Some t -> set t
+    | None -> Yuka.State.set text (Locale.format locale fmt (Yuka.State.get time))
+  in
+  let with_date f = set (Locale.to_time (f (Locale.of_time (Yuka.State.get time)))) in
+  let header () =
+    let t = Yuka.State.get time in
+    let d = Locale.of_time t in
+    let part ~active ~cls label on_click =
+      Yuka.element "button"
+        [ Yuka.attr "type" "button"; Yuka.attr "class" (cls ^ if active then " active" else ""); Yuka.on "click" (fun _ -> on_click ()) ]
+        [ Yuka.text label ]
+    in
+    Yuka.element "div" [ Yuka.attr "class" "picker-header" ]
+      [
+        Yuka.element "div" [ Yuka.attr "class" "picker-date" ]
+          [
+            Yuka.element "span" [ Yuka.attr "class" "picker-year" ] [ Yuka.text (string_of_int d.year) ];
+            part ~active:(Yuka.State.get tab = Date) ~cls:"picker-day" (Locale.format locale "MMM D" t) (fun () -> Yuka.State.set tab Date);
+          ];
+        Yuka.element "div" [ Yuka.attr "class" "picker-time" ]
+          [
+            part ~active:(Yuka.State.get tab = Hours) ~cls:"picker-big" (Locale.format locale (if twelve then "hh" else "HH") t) (fun () ->
+                Yuka.State.set tab Hours);
+            Yuka.element "span" [ Yuka.attr "class" "picker-colon" ] [ Yuka.text ":" ];
+            part ~active:(Yuka.State.get tab = Minutes) ~cls:"picker-big" (Locale.format locale "mm" t) (fun () ->
+                Yuka.State.set tab Minutes);
+            (if twelve then
+               Yuka.element "div" [ Yuka.attr "class" "picker-ampm" ]
+                 [
+                   part ~active:(d.hour < 12) ~cls:"picker-small" "AM" (fun () ->
+                       if d.hour >= 12 then with_date (fun d -> { d with hour = d.hour - 12 }));
+                   part ~active:(d.hour >= 12) ~cls:"picker-small" "PM" (fun () ->
+                       if d.hour < 12 then with_date (fun d -> { d with hour = d.hour + 12 }));
+                 ]
+             else Yuka.empty);
+          ];
+      ]
+  in
+  let month_grid () =
+    let m = Locale.of_time (Yuka.State.get month) and sel = Locale.of_time (Yuka.State.get time) in
+    let first = Locale.days_of_civil m.year m.month 1 in
+    let lead = ((((first mod 7) + 7 + 4) mod 7) - first_day + 7) mod 7 in
+    let shift k =
+      let y, mo = if m.month + k < 1 then (m.year - 1, 12) else if m.month + k > 12 then (m.year + 1, 1) else (m.year, m.month + k) in
+      Yuka.State.set month (Locale.to_time { m with year = y; month = mo; day = 1 })
+    in
+    let nav label k =
+      Yuka.element "button"
+        [ Yuka.attr "type" "button"; Yuka.attr "class" "icon-button"; Yuka.attr "aria-label" label; Yuka.on "click" (fun _ -> shift k) ]
+        [ Icons.svg (if k < 0 then Icons.chevron_left else Icons.chevron_right) ]
+    in
+    let names = Locale.weekdays_short locale in
+    Yuka.element "div" [ Yuka.attr "class" "picker-month" ]
+      [
+        Yuka.element "div" [ Yuka.attr "class" "picker-month-head" ]
+          [ nav "Previous month" (-1); Yuka.text (Locale.format locale "MMMM YYYY" (Yuka.State.get month)); nav "Next month" 1 ];
+        Yuka.element "div" [ Yuka.attr "class" "picker-days" ]
+          (List.init 7 (fun i ->
+               Yuka.element "span" [ Yuka.attr "class" "picker-weekday" ] [ Yuka.text (String.sub names.((i + first_day) mod 7) 0 2) ])
+          @ List.init lead (fun _ -> Yuka.element "span" [] [])
+          @ List.init (Locale.days_in_month m.year m.month) (fun i ->
+                let day = i + 1 in
+                let selected = sel.year = m.year && sel.month = m.month && sel.day = day in
+                Yuka.element "button"
+                  [ Yuka.attr "type" "button"; Yuka.attr "class" (if selected then "picker-cell selected" else "picker-cell");
+                    Yuka.on "click" (fun _ ->
+                        with_date (fun d -> { d with year = m.year; month = m.month; day });
+                        Yuka.State.set tab Hours) ]
+                  [ Yuka.text (string_of_int day) ]));
+      ]
+  in
+  (* The clock: numbers on a circle of radius [r] (% of the dial), 0 at the top. *)
+  let dial items =
+    Yuka.element "div" [ Yuka.attr "class" "picker-clock" ]
+      (List.map
+         (fun (pos, r, label, selected, on_pick) ->
+           let a = Float.of_int pos *. Float.pi /. 6. in
+           Yuka.element "button"
+             [ Yuka.attr "type" "button"; Yuka.attr "class" (if selected then "picker-number selected" else "picker-number");
+               Yuka.attr "style" (Printf.sprintf "left:%.2f%%;top:%.2f%%" (50. +. (r *. sin a)) (50. -. (r *. cos a)));
+               Yuka.on "click" (fun _ -> on_pick ()) ]
+             [ Yuka.text label ])
+         items)
+  in
+  let hours () =
+    let d = Locale.of_time (Yuka.State.get time) in
+    let pick h () =
+      with_date (fun d -> { d with hour = h });
+      Yuka.State.set tab Minutes
+    in
+    if twelve then
+      dial
+        (List.init 12 (fun i ->
+             let h12 = if i = 0 then 12 else i in
+             let h = (i mod 12) + if d.hour >= 12 then 12 else 0 in
+             (i, 40., string_of_int h12, d.hour = h, pick h)))
+    else
+      dial
+        (List.init 12 (fun i -> (i, 40., (if i = 0 then "00" else string_of_int i), d.hour = i, pick i))
+        @ List.init 12 (fun i -> (i, 26., string_of_int (i + 12), d.hour = i + 12, pick (i + 12))))
+  in
+  let minutes () =
+    let d = Locale.of_time (Yuka.State.get time) in
+    dial
+      (List.init 12 (fun i ->
+           let m = i * 5 in
+           (i, 40., Printf.sprintf "%02d" m, d.minute = m, fun () -> with_date (fun d -> { d with minute = m }))))
+  in
+  Yuka.hole (fun () ->
+      match Yuka.State.get mode with
+      | Native ->
+          Yuka.element "label" [ Yuka.attr "class" "time-field" ]
+            [
+              Yuka.element "span" [] [ Yuka.text label ];
+              Yuka.element "input"
+                (with_form
+                   [ Yuka.attr "type" "datetime-local"; Yuka.attr "name" name; Yuka.attr "value" value; Yuka.attr "aria-label" label ])
+                [];
+            ]
+      | Fancy ->
+          Yuka.element "div" [ Yuka.attr "class" "fancy-date" ]
+            [
+              Yuka.element "button"
+                [ Yuka.attr "type" "button"; Yuka.attr "class" "icon-button"; Yuka.attr "aria-label" ("Pick " ^ label);
+                  Yuka.on "click" (fun _ ->
+                      Yuka.State.set month (Yuka.State.get time);
+                      Yuka.State.set tab (if show_date then Date else Hours);
+                      Yuka.State.update opened not) ]
+                [ Icons.svg Icons.event ];
+              Yuka.element "label" [ Yuka.attr "class" "time-field fancy" ]
+                [
+                  Yuka.element "span" [] [ Yuka.text label ];
+                  Yuka.element "input"
+                    [ Yuka.attr "aria-label" label; Yuka.attr "autocomplete" "off";
+                      Yuka.hole_attr "title" (fun () -> Some (Locale.format locale local_format (Yuka.State.get time)));
+                      Yuka.attr "size" (string_of_int (String.length fmt + 1));
+                      Yuka.hole_attr "value" (fun () -> Some (Yuka.State.get text));
+                      Yuka.on "input" (fun e -> Yuka.State.set text (Yuka.Event.target_value e));
+                      Yuka.on "blur" (fun _ -> commit ());
+                      Yuka.on "keydown" (fun e ->
+                          if Yuka.Event.key e = "Enter" then begin
+                            Yuka.Event.prevent_default e;
+                            commit ()
+                          end) ]
+                    [];
+                ];
+              Yuka.element "input"
+                (with_form
+                   [ Yuka.attr "type" "hidden"; Yuka.attr "id" id; Yuka.attr "name" name;
+                     Yuka.hole_attr "value" (fun () -> Some (Locale.format locale local_format (Yuka.State.get time))) ])
+                [];
+              Yuka.hole (fun () ->
+                  if not (Yuka.State.get opened) then Yuka.empty
+                  else
+                    Yuka.fragment
+                      [
+                        Yuka.element "div" [ Yuka.attr "class" "menu-backdrop"; Yuka.on "click" (fun _ -> Yuka.State.set opened false) ] [];
+                        Yuka.element "div" [ Yuka.attr "class" "paper picker"; Yuka.attr "role" "dialog"; Yuka.attr "aria-label" label ]
+                          [
+                            header ();
+                            Yuka.element "div" [ Yuka.attr "class" "picker-tabs" ]
+                              [
+                                Yuka.element "button"
+                                  [ Yuka.attr "type" "button"; Yuka.attr "aria-label" "Date";
+                                    Yuka.attr "class" (if Yuka.State.get tab = Date then "picker-tab active" else "picker-tab");
+                                    Yuka.on "click" (fun _ -> Yuka.State.set tab Date) ]
+                                  [ Icons.svg Icons.calendar ];
+                                Yuka.element "button"
+                                  [ Yuka.attr "type" "button"; Yuka.attr "aria-label" "Time";
+                                    Yuka.attr "class" (if Yuka.State.get tab <> Date then "picker-tab active" else "picker-tab");
+                                    Yuka.on "click" (fun _ -> Yuka.State.set tab Hours) ]
+                                  [ Icons.svg Icons.clock ];
+                              ];
+                            (match Yuka.State.get tab with Date -> month_grid () | Hours -> hours () | Minutes -> minutes ());
+                          ];
+                      ]);
+            ])

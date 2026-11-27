@@ -51,7 +51,7 @@ let device_create req =
       | Some type_ ->
           Ui.lwt
             (let* d = Db.create_device ~user_id:s.user.id ~name:(Ui.field fields "name") ~type_ in
-             Lwt.return (redirect (Yuka.Router.with_query "/user/devices" [ ("reveal", Ui.reveal ~user:s.user.id d.token) ]))))
+             Lwt.return (redirect (App_shared.Query.with_query "/user/devices" [ ("reveal", Ui.reveal ~user:s.user.id d.token) ]))))
 
 (* device/update.go *)
 let device_update req ~id =
@@ -125,7 +125,7 @@ let tag_create req =
              | Ok _ -> redirect (Option.value back ~default:tags_page)
              | Error m ->
                  redirect
-                   (Yuka.Router.with_query "/user/tags/new"
+                   (App_shared.Query.with_query "/user/tags/new"
                       ([ ("alert", m); ("key", Ui.field fields "key") ] @ match back with Some b -> [ ("back", b) ] | None -> [])))
            (Db.create_tag ~user_id:s.user.id ~key:(Ui.field fields "key") ~color:(Ui.field fields "color"))))
 
@@ -161,8 +161,8 @@ let resolve_tags req (s : Ui.session) ~back ?prefill str k =
   let* defined = Db.tags_of_user s.user.id in
   let known key = List.exists (fun (t : Model.tag) -> t.key = key) defined in
   let create key =
-    let back = match prefill with Some p when back = list_page -> Yuka.Router.with_query list_page [ ("prefill", p) ] | _ -> back in
-    Lwt.return (Ui.go req (Yuka.Router.with_query "/user/tags/new" [ ("key", key); ("back", back) ]))
+    let back = match prefill with Some p when back = list_page -> App_shared.Query.with_query list_page [ ("prefill", p) ] | _ -> back in
+    Lwt.return (Ui.go req (App_shared.Query.with_query "/user/tags/new" [ ("key", key); ("back", back) ]))
   in
   match Timespan.parse_tags str with
   | Error (`Colons t) -> Lwt.return (alert_back req back (t ^ " has too many colons"))
@@ -245,6 +245,35 @@ let span_continue req ~id =
 
 let span_delete req ~id =
   Ui.posted req (fun s fields -> Ui.lwt (Lwt.map (result req (back_of fields)) (Db.delete_span ~user_id:s.user.id id)))
+
+(* setting/usersettings.go's SetUserSettings, with the message of the
+   SettingsPage's snackbar for the setting that changed. *)
+let settings_update req =
+  Ui.posted req (fun s fields ->
+      let old = s.settings in
+      let field name ~default = match List.assoc_opt name fields with Some v -> v | None -> default in
+      let next =
+        {
+          Model.date_locale =
+            App_shared.Locale.of_string (field "date_locale" ~default:(App_shared.Locale.to_string old.date_locale));
+          theme = Model.theme_of_string (field "theme" ~default:old.theme);
+          first_day = Model.weekday_of_string (field "first_day" ~default:Model.weekdays.(old.first_day));
+          input_style = Model.input_style_of_string (field "input_style" ~default:(Model.input_style_to_string old.input_style));
+        }
+      in
+      let changed =
+        if next.date_locale <> old.date_locale then Some "date locale changed"
+        else if next.theme <> old.theme then Some "theme changed"
+        else if next.first_day <> old.first_day then Some "first day of the week changed"
+        else if next.input_style <> old.input_style then Some "datetime input style changed"
+        else None
+      in
+      Ui.lwt
+        (Lwt.map
+           (fun () ->
+             Ui.go req
+               (match changed with Some m -> App_shared.Query.with_query "/user/settings" [ ("changed", m) ] | None -> "/user/settings"))
+           (Db.save_settings s.user.id next)))
 
 let register () =
   Yuka.Server.Action.implement App_shared.Actions.suggest_values (fun req input ->

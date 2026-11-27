@@ -28,6 +28,7 @@ let routes =
       Router.post Span_update ~path:"/ui/timespans/:id<int>" ~handler:Handlers.span_update;
       Router.post Span_stop ~path:"/ui/timespans/:id<int>/stop" ~handler:Handlers.span_stop;
       Router.post Span_continue ~path:"/ui/timespans/:id<int>/continue" ~handler:Handlers.span_continue;
+      Router.post Settings_post ~path:"/ui/settings" ~handler:Handlers.settings_update;
       Router.post Span_delete ~path:"/ui/timespans/:id<int>/delete" ~handler:Handlers.span_delete;
       Router.redirect ~path:"/" ~to_:(Temporary "/timesheet/list");
       Router.group ~path:"/" ~loader:Loaders.session ~layout:shell ~search:{ alert = optional string }
@@ -45,7 +46,7 @@ let routes =
           Router.route Devices ~path:"/user/devices" ~page:Pages.devices ~loader:Loaders.devices
             ~search:{ edit = optional int; reveal = optional string };
           Router.route Device_new ~path:"/user/devices/new" ~page:device_new ?overlay:device_new_dialog;
-          Router.route Settings ~path:"/user/settings" ~page:settings;
+          Router.route Settings ~path:"/user/settings" ~page:settings_page ~search:{ changed = optional string };
           Router.group ~path:"/admin" ~guard:Loaders.admin
             [
               Router.route Users ~path:"/users" ~page:Pages.users ~loader:Loaders.users ~search:{ edit = optional int };

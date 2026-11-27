@@ -14,7 +14,7 @@ let alert_view = function
    960px up, else a temporary one behind the hamburger; the app bar with
    the page title and the user menu (Settings, Logout). *)
 let shell ~(session : Ui.session) ~children () =
-  <div class_=(theme_class session.theme)>
+  <div class_=(theme_class session.settings.theme)>
     <Yuka.Client start=`Idle><Nav_progress /></Yuka.Client>
     <Yuka.Client><Drawer admin=session.user.admin dashboards=[] version /></Yuka.Client>
     <header class_="appbar">
@@ -41,7 +41,6 @@ let todo ~title ~stage =
       <div class_="paper todo"><p>(Yuka.text (Printf.sprintf "%s comes in stage %d of PLAN.md." title stage))</p></div>)
 
 let dashboards ~session:_ ~alert:_ () = todo ~title:"Dashboards" ~stage:8
-let settings ~session:_ ~alert:_ () = todo ~title:"Settings" ~stage:7
 
 (* devices/typeutils.ts *)
 let device_type_text = function
@@ -90,11 +89,11 @@ let devices ~(session : Ui.session) ~(devices : Traggo_core.Model.device list) ~
                  []
              else Yuka.text (d.name ^ if current then " (current)" else ""))
           </td>
-          <td title=(Traggo_core.Sqltime.to_string d.created_at)>(Yuka.text (Traggo_core.Relative_time.ago ~now d.created_at))</td>
+          <td title=(Traggo_core.Sqltime.to_string d.created_at)>(Yuka.text (Locale.from_now session.settings.date_locale ~now d.created_at))</td>
           <td title=(Traggo_core.Model.device_type_to_string d.type_)>
             (if edited then device_type_select ~form ~selected:d.type_ () else Yuka.text (device_type_text d.type_))
           </td>
-          <td title=(Traggo_core.Sqltime.to_string d.active_at)>(Yuka.text (Traggo_core.Relative_time.ago ~now d.active_at))</td>
+          <td title=(Traggo_core.Sqltime.to_string d.active_at)>(Yuka.text (Locale.from_now session.settings.date_locale ~now d.active_at))</td>
           <td class_="actions">
             (if edited then
                Yuka.fragment
@@ -152,7 +151,7 @@ let dialog ?(cancel = "Cancel") frame ~(session : Ui.session) ~alert ~title ~bac
       match frame with
       | Page -> <div class_="dialog-page">(card <a class_="button text" href=back>(Yuka.text cancel)</a>)</div>
       | Overlay ->
-          <div class_=(theme_class session.theme ^ " overlay")>
+          <div class_=(theme_class session.settings.theme ^ " overlay")>
             <Yuka.Client><Overlay_close backdrop=true label="" /></Yuka.Client>
             (card <Yuka.Client><Overlay_close backdrop=false label=cancel /></Yuka.Client>)
           </div>)
@@ -372,6 +371,16 @@ let local_input ?form ~name ~label value =
        [])
   </label>
 
+(* A start or end: DateTimeSelector.tsx, Native or Fancy as the user's
+   setting; the Fancy island renders the native input without JS. *)
+let date_field ?form ~(settings : Traggo_core.Model.settings) ~name ~label ~id ~show_date value =
+  match settings.input_style with
+  | Native -> local_input ?form ~name ~label value
+  | Fancy ->
+      <Yuka.Client>
+        <Date_input name id form value label show_date locale=(Locale.to_string settings.date_locale) first_day=settings.first_day />
+      </Yuka.Client>
+
 let tag_field ?form ~tags ~name ~id ~value ~back () =
   let tags = List.map (fun (t : Traggo_core.Model.tag) -> (t.key, t.color, t.usages)) tags in
   <Yuka.Client><Tag_input name id form value tags create=(Routes.tag_new ()) back /></Yuka.Client>
@@ -387,9 +396,11 @@ let menu_post ?back ~action label =
 
 (* A time span as a card of the list, and of the calendar, which gives
    [back], its URL. *)
-let span_card ?back ~tag_defs ~notes (sp : Traggo_core.Model.time_span) =
+let span_card ?back ~settings ~tag_defs ~notes (sp : Traggo_core.Model.time_span) =
   let open Traggo_core in
   let form = "span-" ^ string_of_int sp.id in
+  (* TimeSpan.tsx: the date shows when the span ends on another date. *)
+  let show_date = match sp.end_user with Some e -> Timespan.day e <> Timespan.day sp.start_user | None -> false in
   let tags = Timespan.tags_to_string sp.span_tags in
   let show_notes = sp.note <> "" || notes = Some sp.id in
   <div class_="paper span-card">
@@ -400,9 +411,9 @@ let span_card ?back ~tag_defs ~notes (sp : Traggo_core.Model.time_span) =
            ~back:(Option.value back ~default:(Routes.timesheet_list ())) ())
       </div>
       <div class_="span-times">
-        (local_input ~form ~name:"start" ~label:"start" (Timespan.to_local sp.start_user))
+        (date_field ~form ~settings ~name:"start" ~label:"start" ~id:(form ^ "-start") ~show_date (Timespan.to_local sp.start_user))
         (match sp.end_user with
-         | Some e -> local_input ~form ~name:"end" ~label:"end" (Timespan.to_local e)
+         | Some e -> date_field ~form ~settings ~name:"end" ~label:"end" ~id:(form ^ "-end") ~show_date (Timespan.to_local e)
          | None ->
              <form method_=`post action=(Routes.span_stop ~id:sp.id ()) class_="inline-form">
                (back_input back)
@@ -435,8 +446,9 @@ let span_card ?back ~tag_defs ~notes (sp : Traggo_core.Model.time_span) =
      else Yuka.empty)
   </div>
 
-let timesheet_list ~session:_ ~(timesheet : Loaders.timesheet) ~pages ~manual ~notes ~prefill ~alert () =
+let timesheet_list ~(session : Ui.session) ~(timesheet : Loaders.timesheet) ~pages ~manual ~notes ~prefill ~alert () =
   let t = timesheet in
+  let settings = session.settings in
   Yuka.Server.page ~title:"Timesheet - traggo" (fun () ->
       let open Traggo_core in
       let manual = manual = Some true in
@@ -446,7 +458,7 @@ let timesheet_list ~session:_ ~(timesheet : Loaders.timesheet) ~pages ~manual ~n
       let days =
         List.fold_left
           (fun acc (sp : Model.time_span) ->
-            let h = Timespan.heading ~today sp.start_user in
+            let h = Timespan.heading ~locale:settings.date_locale ~today sp.start_user in
             match acc with (h', l) :: rest when h' = h -> (h, sp :: l) :: rest | _ -> (h, [ sp ]) :: acc)
           [] t.spans
         |> List.rev_map (fun (h, l) -> (h, List.rev l))
@@ -460,8 +472,12 @@ let timesheet_list ~session:_ ~(timesheet : Loaders.timesheet) ~pages ~manual ~n
           </div>
           (if manual then
              <div class_="span-times">
-               (local_input ~name:"start" ~label:"start" (Timespan.to_local (wall_now -. 900.)))
-               (local_input ~name:"end" ~label:"end" (Timespan.to_local wall_now))
+               (let show_date = Timespan.day (wall_now -. 900.) <> Timespan.day wall_now in
+                Yuka.fragment
+                  [
+                    date_field ~settings ~name:"start" ~label:"start" ~id:"tracker-start" ~show_date (Timespan.to_local (wall_now -. 900.));
+                    date_field ~settings ~name:"end" ~label:"end" ~id:"tracker-end" ~show_date (Timespan.to_local wall_now);
+                  ])
              </div>
            else Yuka.empty)
           <button type_=`submit class_="button text tall">(Yuka.text (if manual then "add" else "start"))</button>
@@ -478,10 +494,10 @@ let timesheet_list ~session:_ ~(timesheet : Loaders.timesheet) ~pages ~manual ~n
         (if t.timers = [] then Yuka.empty
          else
            Yuka.fragment
-             (<h2 class_="day-heading">"Active Timers"</h2> :: List.map (span_card ~tag_defs:t.tag_defs ~notes) t.timers))
+             (<h2 class_="day-heading">"Active Timers"</h2> :: List.map (span_card ~settings ~tag_defs:t.tag_defs ~notes) t.timers))
         (Yuka.fragment
            (List.concat_map
-              (fun (h, l) -> <h2 class_="day-heading">(Yuka.text h)</h2> :: List.map (span_card ~tag_defs:t.tag_defs ~notes) l)
+              (fun (h, l) -> <h2 class_="day-heading">(Yuka.text h)</h2> :: List.map (span_card ~settings ~tag_defs:t.tag_defs ~notes) l)
               days))
         (if List.length t.spans >= pages * Loaders.page_size then
            <Yuka.Client><More_link href=(Routes.timesheet_list ~pages:(pages + 1) ()) /></Yuka.Client>
@@ -499,16 +515,13 @@ let timesheet_list ~session:_ ~(timesheet : Loaders.timesheet) ~pages ~manual ~n
 let slot_px = 21.
 let px secs = Printf.sprintf "%.2fpx" (secs /. 900. *. slot_px)
 
-(* The light themes; the others are dark (palette.type). *)
-let dark_theme t = not (String.ends_with ~suffix:"Light" t)
-
 let cal_url ?span ~view date =
   let open Traggo_core.Calendar in
   Routes.timesheet_calendar
     ?view:(match view with Week -> None | v -> Some (view_to_string v))
     ~date:(date_to_string date) ?span ()
 
-let cal_event ~dark ~back ~link ~now_wall ~now (sp : Traggo_core.Model.time_span) (lane, lanes) (a, b) =
+let cal_event ~locale ~dark ~back ~link ~now_wall ~now (sp : Traggo_core.Model.time_span) (lane, lanes) (a, b) =
   let open Traggo_core in
   let has_end = sp.end_user <> None in
   let start = sp.start_user and end_ = Option.value sp.end_user ~default:now_wall in
@@ -519,7 +532,7 @@ let cal_event ~dark ~back ~link ~now_wall ~now (sp : Traggo_core.Model.time_span
   let date =
     Yuka.fragment
       [
-        Yuka.text (Calendar.date_line ~start ~end_ ~has_end);
+        Yuka.text (Calendar.date_line ~locale ~start ~end_ ~has_end);
         (if has_end then <span class_="cal-duration">(Yuka.text (Duration.calendar (end_ -. start)))</span> else Yuka.empty);
       ]
   in
@@ -569,7 +582,8 @@ let timesheet_calendar ~(session : Ui.session) ~(calendar : Loaders.calendar) ~v
   Yuka.Server.page ~title:"Calendar - traggo" (fun () ->
       let view = c.view in
       let back = cal_url ~view c.date in
-      let dark = dark_theme session.theme in
+      let dark = Model.dark_theme session.settings.theme in
+      let locale = session.settings.date_locale in
       let now_wall = c.now +. Float.of_int c.offset in
       let today = Calendar.day now_wall in
       let first = List.hd c.days in
@@ -593,7 +607,7 @@ let timesheet_calendar ~(session : Ui.session) ~(calendar : Loaders.calendar) ~v
         let events =
           List.map2
             (fun (sp, seg) l ->
-              cal_event ~dark ~back ~link:(cal_url ~span:sp.Model.id ~view c.date) ~now_wall ~now:c.now sp l seg)
+              cal_event ~locale ~dark ~back ~link:(cal_url ~span:sp.Model.id ~view c.date) ~now_wall ~now:c.now sp l seg)
             segs placed
         in
         let in_day = now_wall -. Calendar.day_start d in
@@ -633,7 +647,7 @@ let timesheet_calendar ~(session : Ui.session) ~(calendar : Loaders.calendar) ~v
           <div class_="cal-axis-head" />
           (Yuka.fragment
              (List.map
-                (fun d -> <div class_=(if d = today then "cal-day-head today" else "cal-day-head")>(Yuka.text (Calendar.column_header d))</div>)
+                (fun d -> <div class_=(if d = today then "cal-day-head today" else "cal-day-head")>(Yuka.text (Calendar.column_header ~locale d))</div>)
                 c.days))
         </div>
         <div class_="cal-scroll" id="cal-scroll">
@@ -643,7 +657,7 @@ let timesheet_calendar ~(session : Ui.session) ~(calendar : Loaders.calendar) ~v
                  (List.init 24 (fun h ->
                       Yuka.element "span"
                         [ Yuka.attr "class" "cal-hour"; Yuka.attr "style" ("top:" ^ px (Float.of_int (h * 3600))) ]
-                        [ Yuka.text (Calendar.hour_label h) ])))
+                        [ Yuka.text (Calendar.hour_label ~locale h) ])))
             </div>
             (Yuka.fragment (List.map column c.days))
           </div>
@@ -657,9 +671,47 @@ let timesheet_calendar ~(session : Ui.session) ~(calendar : Loaders.calendar) ~v
                    [ Yuka.attr "class" "cal-backdrop"; Yuka.attr "href" back; Yuka.attr "aria-label" "Close";
                      Yuka.attr "data-yuka-prefetch" "off" ]
                    [];
-                 <div class_="cal-popup">(span_card ~back:(cal_url ~span:sp.id ~view c.date) ~tag_defs:c.tag_defs ~notes:None sp)</div>;
+                 <div class_="cal-popup">(span_card ~back:(cal_url ~span:sp.id ~view c.date) ~settings:session.settings ~tag_defs:c.tag_defs ~notes:None sp)</div>;
                ])
         <Yuka.Client><Calendar_drag url=back /></Yuka.Client>
+      </div>)
+
+(* setting/SettingsPage.tsx: four selects, each saved on change (the
+   autosave of client/main.ml); without JavaScript a Save button. The
+   message of Traggo's snackbar comes back as ?changed=. *)
+let settings_page ~(session : Ui.session) ~changed ~alert () =
+  let s = session.settings in
+  Yuka.Server.page ~title:"Settings - traggo" (fun () ->
+      let select ~name ~label ~selected options =
+        <label class_="select-field">
+          <span>(Yuka.text label)</span>
+          (Yuka.element "select"
+             [ Yuka.attr "name" name; Yuka.attr "aria-label" label ]
+             (List.map
+                (fun (value, text) ->
+                  Yuka.element "option"
+                    ([ Yuka.attr "value" value ] @ if value = selected then [ Yuka.attr "selected" "" ] else [])
+                    [ Yuka.text text ])
+                options))
+        </label>
+      in
+      let same l = List.map (fun x -> (x, x)) l in
+      let open Traggo_core in
+      <div class_="settings">
+        (alert_view alert)
+        <form method_=`post action=(Routes.settings_post ()) class_="paper settings-paper autosave" autocomplete="off">
+          (select ~name:"date_locale" ~label:"Date Locale" ~selected:(Locale.to_string s.date_locale)
+             (same (List.map Locale.to_string Locale.all)))
+          (select ~name:"theme" ~label:"Theme" ~selected:s.theme (same Model.themes))
+          (select ~name:"first_day" ~label:"First day of the week" ~selected:Model.weekdays.(s.first_day)
+             (same (Array.to_list Model.weekdays)))
+          (select ~name:"input_style" ~label:"Datetime input style" ~selected:(Model.input_style_to_string s.input_style)
+             (same [ "Fancy"; "Native" ]))
+          <div class_="dialog-actions"><button type_=`submit class_="button text save-button">"Save"</button></div>
+        </form>
+        (match changed with
+         | None -> Yuka.empty
+         | Some m -> <div class_="snackbar" role=`status>(Icons.svg Icons.check_circle) (Yuka.text m)</div>)
       </div>)
 
 (* Traggo's login/LoginPage.tsx and LoginForm.tsx. Its form is a GraphQL

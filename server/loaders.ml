@@ -85,9 +85,6 @@ type calendar = {
   now : float;
 }
 
-(* Monday until the setting of stage 7. *)
-let first_day = 1
-
 let calendar req =
   let open Traggo_core in
   let q = Yuka.Server.Request.query_param req in
@@ -96,10 +93,11 @@ let calendar req =
   let today = Calendar.day (now +. Float.of_int offset) in
   let view = Calendar.view_of_string (q "view") in
   let date = Option.value (Option.bind (q "date") Calendar.date_of_string) ~default:today in
-  let days, length = Calendar.days ~view ~first_day date in
-  let from = Calendar.day_start (List.hd days) and to_ = Calendar.day_start (List.nth days (List.length days - 1) + 1) in
   let span = Option.bind (q "span") int_of_string_opt in
   with_session req (fun s ->
+      (* FullCalendar's firstDay is moment's, which the setting sets. *)
+      let days, length = Calendar.days ~view ~first_day:s.settings.first_day date in
+      let from = Calendar.day_start (List.hd days) and to_ = Calendar.day_start (List.nth days (List.length days - 1) + 1) in
       Lwt.bind (Db.tags_of_user s.user.id) (fun tag_defs ->
           Lwt.bind (Db.spans_between ~user_id:s.user.id ~from ~to_) (fun spans ->
               Lwt.bind (Db.timers s.user.id) (fun timers ->

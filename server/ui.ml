@@ -18,8 +18,8 @@ let secure = ref false
 let pass_strength = ref 10
 let the_sessions () = match !sessions with Some s -> s | None -> failwith "Ui.sessions: not set"
 
-(** [theme]: the Traggo theme, GruvboxDark until settings (stage 7). *)
-type session = { user : Model.user; device : Model.device; theme : string }
+(** [settings]: the user's (setting/get.go), read with each request. *)
+type session = { user : Model.user; device : Model.device; settings : Model.settings }
 
 let token req = Yuka_server.Signed_cookie.get (the_sessions ()) req cookie_name
 
@@ -44,7 +44,9 @@ let find req =
             else Lwt.return device
           in
           let* u = Db.user_by_id device.user_id in
-          match u with None -> Lwt.return None | Some user -> Lwt.return (Some { user; device; theme = "GruvboxDark" })))
+          match u with
+          | None -> Lwt.return None
+          | Some user -> Lwt.map (fun settings -> Some { user; device; settings }) (Db.settings user.id)))
 
 let set_cookie token ~max_age =
   Yuka_server.Signed_cookie.set (the_sessions ()) ~secure:!secure ~same_site:`Lax ~max_age cookie_name token
@@ -63,7 +65,7 @@ let field fields name = Option.value (List.assoc_opt name fields) ~default:""
 let lwt p = Yuka.Async.bind (Yuka_server.to_async p) Fun.id
 
 (** A path with ?alert=, the message of a refused form. *)
-let with_alert path message = Yuka.Router.with_query path [ ("alert", message) ]
+let with_alert path message = App_shared.Query.with_query path [ ("alert", message) ]
 
 (** Runs [f] with the session and the posted fields; without a session,
     to the login page. *)

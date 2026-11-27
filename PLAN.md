@@ -168,8 +168,15 @@ and its pages checked in a browser against the reference.
    Traggo, running timers cannot be dragged, and the START event starts an
    untagged timer. Without JS, the calendar is read-only except for START,
    STOP, and the span card, and it opens at midnight rather than 6:30.
-7. [ ] **Settings and themes**: the four themes, date locale, first day of the
-   week, date input style.
+7. [x] **Settings and themes**: the four themes, date locale, first day of the
+   week, date input style. The date locales are moment 2.30.1's data
+   (`shared/locale.ml`, tested against moment) and apply where Traggo uses
+   moment: list headings, calendar labels, Devices' relative times. As in
+   Traggo, the calendar title stays English. Fancy is our own picker island
+   (a text field in the locale's format, a month grid, an hour and minute
+   dial), close to Material UI pickers but not a copy; without JS it is the
+   native input. Redirect query values are now percent-encoded, fixing
+   `?back=` values that contain `&`.
 8. [ ] **Dashboards and statistics**: the ported `time`, `statistics`, and
    `dashboard` logic and tests, dashboards and ranges CRUD, entries with tag
    filters, the SVG charts and tables, the grid layout and edit mode.

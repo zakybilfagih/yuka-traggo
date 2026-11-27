@@ -29,7 +29,6 @@ let check_tags ~defined tags =
   in
   go [] tags
 
-let weekdays = [| "Sunday"; "Monday"; "Tuesday"; "Wednesday"; "Thursday"; "Friday"; "Saturday" |]
 
 let months =
   [| "January"; "February"; "March"; "April"; "May"; "June"; "July"; "August"; "September"; "October"; "November"; "December" |]
@@ -37,10 +36,10 @@ let months =
 (** The day of a wall-clock time (seconds, as if UTC), as days since the epoch. *)
 let day t = int_of_float (Float.floor (t /. 86400.))
 
-(** The heading of the day of [t], a wall-clock time; [today] is the day of now in the user's zone. *)
-let heading ~today t =
-  let tm = Unix.gmtime t in
-  let d = Printf.sprintf "%s, %s %d, %d" weekdays.(tm.tm_wday) months.(tm.tm_mon) tm.tm_mday (tm.tm_year + 1900) in
+(** The heading of the day of [t], a wall-clock time, in the date locale;
+    [today] is the day of now in the user's zone. *)
+let heading ~locale ~today t =
+  let d = App_shared.Locale.format locale "dddd, LL" t in
   if day t = today then d ^ " (today)" else if day t = today - 1 then d ^ " (yesterday)" else d
 
 (** A datetime-local value ("2026-11-27T09:00", seconds allowed) as a wall-clock time. *)
