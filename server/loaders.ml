@@ -43,3 +43,28 @@ let tags req = with_session req (fun s -> Traggo_core.Db.tags_of_user s.user.id)
 
 (* The tag of a dialog route, [None] when the user has none with this key. *)
 let tag req ~key = with_session req (fun s -> Traggo_core.Db.tag_by_key ~user_id:s.user.id key)
+
+(* The list page: the tags, the running timers, and [pages] of 30 done
+   spans (?pages=, which the "more" link raises), as DoneTrackers loads them. *)
+type timesheet = {
+  tag_defs : Traggo_core.Model.tag list;
+  timers : Traggo_core.Model.time_span list;
+  spans : Traggo_core.Model.time_span list;
+  offset : int;
+  now : float;
+}
+
+let page_size = 30
+
+let timesheet req =
+  let pages =
+    match Option.bind (Yuka.Server.Request.query_param req "pages") int_of_string_opt with Some n when n > 0 -> n | _ -> 1
+  in
+  let offset = Ui.offset req in
+  with_session req (fun s ->
+      let open Traggo_core in
+      Lwt.bind (Db.tags_of_user s.user.id) (fun tag_defs ->
+          Lwt.bind (Db.timers s.user.id) (fun timers ->
+              Lwt.map
+                (fun spans -> { tag_defs; timers; spans; offset; now = Unix.gettimeofday () })
+                (Db.done_spans ~user_id:s.user.id ~limit:(pages * page_size) ~offset:0))))

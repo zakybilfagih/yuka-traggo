@@ -115,13 +115,18 @@ let user_delete req ~id =
 
 let tags_page = "/user/tags"
 
+(* From the tag input of a time span, the form comes back with ?back=. *)
 let tag_create req =
   Ui.posted req (fun s fields ->
+      let back = List.assoc_opt "back" fields |> Option.map (fun b -> Ui.safe_next (Some b)) in
       Ui.lwt
         (Lwt.map
            (function
-             | Ok _ -> redirect tags_page
-             | Error m -> redirect (Ui.with_alert "/user/tags/new" m))
+             | Ok _ -> redirect (Option.value back ~default:tags_page)
+             | Error m ->
+                 redirect
+                   (Yuka.Router.with_query "/user/tags/new"
+                      ([ ("alert", m); ("key", Ui.field fields "key") ] @ match back with Some b -> [ ("back", b) ] | None -> [])))
            (Db.create_tag ~user_id:s.user.id ~key:(Ui.field fields "key") ~color:(Ui.field fields "color"))))
 
 let tag_update req ~key =
@@ -138,3 +143,101 @@ let tag_delete req ~key =
         (Lwt.map
            (function Ok () -> redirect tags_page | Error m -> redirect (Ui.with_alert tags_page m))
            (Db.delete_tag ~user_id:s.user.id key)))
+
+(* Time spans: timespan/create.go, update.go, stop.go, remove.go, and the
+   web UI's Continue (a new timer with the same tags and note). *)
+
+let list_page = "/timesheet/list"
+let alert_list req m = Ui.go req (Ui.with_alert list_page m)
+
+(* The tags of the tag field. A key the user has not defined goes to the
+   Create Tag page, as the tag input's "create tag" item, and back to the
+   list after; [prefill] keeps the field there. *)
+let resolve_tags req (s : Ui.session) ?prefill str k =
+  let* defined = Db.tags_of_user s.user.id in
+  let known key = List.exists (fun (t : Model.tag) -> t.key = key) defined in
+  let create key =
+    let back = match prefill with Some p -> Yuka.Router.with_query list_page [ ("prefill", p) ] | None -> list_page in
+    Lwt.return (Ui.go req (Yuka.Router.with_query "/user/tags/new" [ ("key", key); ("back", back) ]))
+  in
+  match Timespan.parse_tags str with
+  | Error (`Colons t) -> Lwt.return (alert_list req (t ^ " has too many colons"))
+  | Error (`No_value key) when not (known key) -> create key
+  | Error (`No_value key) -> Lwt.return (alert_list req (Printf.sprintf "'%s' requires a value" key))
+  | Ok tags -> (
+      match List.find_opt (fun (key, _) -> not (known key)) tags with Some (key, _) -> create key | None -> k tags)
+
+(* A datetime-local field as UTC; [stored] (UTC, wall) is kept, with its
+   seconds, while the field shows it unchanged. *)
+let time_field fields name ~offset ~stored =
+  match (List.assoc_opt name fields, stored) with
+  | (None | Some ""), Some (utc, _) -> Some utc
+  | (None | Some ""), None -> None
+  | Some v, Some (utc, wall) when v = Timespan.to_local wall -> Some utc
+  | Some v, _ -> Option.map (fun w -> w -. Float.of_int offset) (Timespan.of_local v)
+
+let result req = function Ok _ -> Ui.go req list_page | Error m -> alert_list req m
+
+(* The tracker: a timer from now, or (Manual) a span from start to end. *)
+let span_create req =
+  Ui.posted req (fun s fields ->
+      let offset = Ui.offset req in
+      let str = Ui.field fields "tags" in
+      Ui.lwt
+        (resolve_tags req s ~prefill:str str (fun tags ->
+             let now = Unix.gettimeofday () in
+             let start, end_ =
+               match (time_field fields "start" ~offset ~stored:None, time_field fields "end" ~offset ~stored:None) with
+               | Some st, Some e -> (st, Some (if e < st then st +. 900. else e))
+               | _ -> (now, None)
+             in
+             Lwt.map (result req) (Db.create_span ~user_id:s.user.id ~start ~end_ ~offset ~tags ~note:""))))
+
+let own_span req (s : Ui.session) id k =
+  Ui.lwt
+    (let* sp = Db.span_by_id ~user_id:s.user.id id in
+     match sp with None -> Lwt.return (alert_list req (Printf.sprintf "time span with id %d does not exist" id)) | Some sp -> k sp)
+
+(* The autosave of a span card. As the web UI, an end before the start moves
+   the end to 15 minutes after it. A note not in the form stays. *)
+let span_update req ~id =
+  Ui.posted req (fun s fields ->
+      let offset = Ui.offset req in
+      own_span req s id (fun sp ->
+          (* A post without the tag field keeps the span's tags. *)
+          let str = match List.assoc_opt "tags" fields with Some t -> t | None -> Timespan.tags_to_string sp.span_tags in
+          resolve_tags req s str (fun tags ->
+              let start =
+                Option.value (time_field fields "start" ~offset ~stored:(Some (sp.start_utc, sp.start_user))) ~default:sp.start_utc
+              in
+              let end_ =
+                match (sp.end_utc, sp.end_user) with
+                | Some e, Some ew ->
+                    let e = Option.value (time_field fields "end" ~offset ~stored:(Some (e, ew))) ~default:e in
+                    Some (if e < start then start +. 900. else e)
+                | _ -> None
+              in
+              let note = Option.value (List.assoc_opt "note" fields) ~default:sp.note in
+              Lwt.map (result req) (Db.update_span ~user_id:s.user.id ~id ~start ~end_ ~offset ~tags ~note))))
+
+let span_stop req ~id =
+  Ui.posted req (fun s _ ->
+      Ui.lwt (Lwt.map (result req) (Db.stop_span ~user_id:s.user.id ~id ~end_:(Unix.gettimeofday ()) ~offset:(Ui.offset req))))
+
+let span_continue req ~id =
+  Ui.posted req (fun s _ ->
+      own_span req s id (fun sp ->
+          Lwt.map (result req)
+            (Db.create_span ~user_id:s.user.id ~start:(Unix.gettimeofday ()) ~end_:None ~offset:(Ui.offset req)
+               ~tags:sp.span_tags ~note:sp.note)))
+
+let span_delete req ~id = Ui.posted req (fun s _ -> Ui.lwt (Lwt.map (result req) (Db.delete_span ~user_id:s.user.id id)))
+
+let register () =
+  Yuka.Server.Action.implement App_shared.Actions.suggest_values (fun req input ->
+      Yuka.Async.bind (Yuka_server.to_async (Ui.find req)) (function
+        | None -> Yuka.Server.Action.reject "You are not signed in"
+        | Some s -> (
+            match input with
+            | [ key; q ] -> Yuka_server.to_async (Db.suggest_values ~user_id:s.user.id ~key q)
+            | _ -> Yuka.Async.return [])))

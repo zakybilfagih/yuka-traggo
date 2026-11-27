@@ -178,6 +178,65 @@ let test_color () =
   Alcotest.(check (float 0.5)) "hue of blue" 240. (Color.hue "#0000ff");
   Alcotest.(check (float 0.5)) "hue of #e6b3b3" 0. (Color.hue "#e6b3b3")
 
+(* Spans stored as the real Traggo 0.8.3 stored createTimeSpan(start:
+   2026-11-27T09:00:00+07:00, end: 10:00): see the reference database. *)
+let test_spans () =
+  run (Db.connect (temp_db ()));
+  let u = run (Db.create_user ~name:"s" ~pass:"" ~admin:false) in
+  let ok = function Ok x -> x | Error e -> Alcotest.fail e in
+  ignore (ok (run (Db.create_tag ~user_id:u.id ~key:"project" ~color:"#fff")));
+  let start = Option.get (Sqltime.of_string "2026-11-27 02:00:00+00:00") in
+  let id = ok (run (Db.create_span ~user_id:u.id ~start ~end_:(Some (start +. 3600.)) ~offset:25200 ~tags:[ ("project", "traggo") ] ~note:"")) in
+  let q = (Caqti_type.int ->! Caqti_type.(t4 string string string int))
+      "SELECT start_utc, end_utc, start_user_time, offset_utc FROM time_spans WHERE id = ?" in
+  let a, b, c, d = run (Db.use (fun (module C : Caqti_lwt.CONNECTION) -> C.find q id)) in
+  Alcotest.(check (list string)) "as Traggo stores it"
+    [ "2026-11-27 02:00:00+00:00"; "2026-11-27 03:00:00+00:00"; "2026-11-27 09:00:00+00:00"; "25200" ]
+    [ a; b; c; string_of_int d ];
+  Alcotest.(check bool) "end before start" true
+    (Result.is_error (run (Db.create_span ~user_id:u.id ~start ~end_:(Some (start -. 1.)) ~offset:0 ~tags:[] ~note:"")));
+  Alcotest.(check bool) "unknown tag" true
+    (Result.is_error (run (Db.create_span ~user_id:u.id ~start ~end_:None ~offset:0 ~tags:[ ("nope", "x") ] ~note:"")));
+  Alcotest.(check bool) "duplicate key" true
+    (Result.is_error (run (Db.create_span ~user_id:u.id ~start ~end_:None ~offset:0 ~tags:[ ("project", "a"); ("project", "b") ] ~note:"")));
+  let timer = ok (run (Db.create_span ~user_id:u.id ~start:(start +. 7200.) ~end_:None ~offset:0 ~tags:[ ("project", "yuka") ] ~note:"n")) in
+  Alcotest.(check (list int)) "timers" [ timer ] (List.map (fun (s : Model.time_span) -> s.id) (run (Db.timers u.id)));
+  Alcotest.(check (list int)) "done" [ id ] (List.map (fun (s : Model.time_span) -> s.id) (run (Db.done_spans ~user_id:u.id ~limit:30 ~offset:0)));
+  ok (run (Db.stop_span ~user_id:u.id ~id:timer ~end_:(start +. 9000.) ~offset:0));
+  Alcotest.(check bool) "stopped twice" true (Result.is_error (run (Db.stop_span ~user_id:u.id ~id:timer ~end_:(start +. 9000.) ~offset:0)));
+  (match run (Db.span_by_id ~user_id:u.id timer) with
+  | Some s ->
+      Alcotest.(check (list (pair string string))) "tags kept" [ ("project", "yuka") ] s.span_tags;
+      Alcotest.(check string) "note kept" "n" s.note
+  | None -> Alcotest.fail "gone");
+  ok (run (Db.update_span ~user_id:u.id ~id ~start ~end_:(Some (start +. 60.)) ~offset:3600 ~tags:[] ~note:"x"));
+  (match run (Db.span_by_id ~user_id:u.id id) with
+  | Some s ->
+      Alcotest.(check (list (pair string string))) "tags replaced" [] s.span_tags;
+      Alcotest.(check (float 0.1)) "user time" (start +. 3600.) s.start_user
+  | None -> Alcotest.fail "gone");
+  Alcotest.(check (list string)) "suggest" [ "yuka" ] (run (Db.suggest_values ~user_id:u.id ~key:"project" "UK"));
+  let other = run (Db.create_user ~name:"o2" ~pass:"" ~admin:false) in
+  Alcotest.(check bool) "other user cannot delete" true (Result.is_error (run (Db.delete_span ~user_id:other.id id)));
+  ok (run (Db.delete_span ~user_id:u.id id));
+  Alcotest.(check bool) "deleted" true (run (Db.span_by_id ~user_id:u.id id) = None)
+
+(* The tag string, pretty-ms 5 (checked with node), and the date headings. *)
+let test_timespan_text () =
+  Alcotest.(check bool) "parse" true (Timespan.parse_tags " Project:traggo  type:code " = Ok [ ("project", "traggo"); ("type", "code") ]);
+  Alcotest.(check bool) "no value" true (Timespan.parse_tags "project" = Error (`No_value "project"));
+  Alcotest.(check bool) "colons" true (Timespan.parse_tags "a:b:c" = Error (`Colons "a:b:c"));
+  List.iter
+    (fun (s, e) -> Alcotest.(check string) (string_of_int s) e (App_shared.Duration.text (Float.of_int s)))
+    [ (30, "30s"); (90, "1m 30s"); (3600, "1h"); (3725, "1h 2m"); (90061, "1d 1h"); (0, "ms") ];
+  let t = Option.get (Sqltime.of_string "2026-11-27 09:00:00") in
+  let today = Timespan.day t in
+  Alcotest.(check string) "today" "Friday, November 27, 2026 (today)" (Timespan.heading ~today t);
+  Alcotest.(check string) "yesterday" "Friday, November 27, 2026 (yesterday)" (Timespan.heading ~today:(today + 1) t);
+  Alcotest.(check string) "older" "Friday, November 27, 2026" (Timespan.heading ~today:(today + 5) t);
+  Alcotest.(check (option (float 0.1))) "datetime-local" (Some t) (Timespan.of_local "2026-11-27T09:00");
+  Alcotest.(check string) "to local" "2026-11-27T09:00" (Timespan.to_local t)
+
 let test_dotenv () =
   Alcotest.(check (list (pair string string)))
     "parsed"
@@ -211,7 +270,9 @@ let () =
           Alcotest.test_case "devices" `Quick test_devices;
           Alcotest.test_case "device expiry" `Quick test_expiry;
           Alcotest.test_case "user delete" `Quick test_user_delete;
-          Alcotest.test_case "tags" `Quick test_tags ]);
+          Alcotest.test_case "tags" `Quick test_tags;
+          Alcotest.test_case "time spans" `Quick test_spans ]);
+      ("time span text", [ Alcotest.test_case "tags, durations, headings" `Quick test_timespan_text ]);
       ("color", [ Alcotest.test_case "chip and picker" `Quick test_color ]);
       ("relative time", [ Alcotest.test_case "fromNow" `Quick test_relative_time ]);
       ("sqltime", [ Alcotest.test_case "go-sqlite3" `Quick test_sqltime ]);

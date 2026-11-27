@@ -1,0 +1,22 @@
+(* The ⋮ menu of the tracker and of a time span. A <details>, so it opens
+   without JavaScript; with it, a click on an item, outside, or Escape
+   closes it. *)
+
+let[@client] make ~children () =
+  let shown = Yuka.State.make false in
+  Yuka.Effect.after (fun () ->
+      Yuka.Browser.on_window "keydown" (fun event -> if Yuka.Event.key event = "Escape" then Yuka.State.set shown false));
+  Yuka.element "details"
+    [ Yuka.attr "class" "more-menu"; Yuka.hole_attr "open" (fun () -> if Yuka.State.get shown then Some "" else None) ]
+    [
+      <summary class_="icon-button" aria_label="More" title="More"
+        on_click=(fun event ->
+          Yuka.Event.prevent_default event;
+          Yuka.State.update shown not)>
+        (Icons.svg Icons.more)
+      </summary>;
+      Yuka.hole (fun () ->
+          if Yuka.State.get shown then <div class_="menu-backdrop" on_click=(fun _ -> Yuka.State.set shown false) />
+          else Yuka.empty);
+      <div class_="paper menu" on_click=(fun _ -> Yuka.State.set shown false)>children</div>;
+    ]

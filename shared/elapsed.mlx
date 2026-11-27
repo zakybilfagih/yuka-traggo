@@ -1,0 +1,8 @@
+(* The time a timer has run (RelativeToNow), moving every second. The server
+   renders the same text from its clock. *)
+
+let[@client] make ~(since : float) () =
+  let now = Yuka.State.make (!Platform.now ()) in
+  Yuka.Effect.after ~cleanup:(fun stop -> stop ()) (fun () ->
+      !Platform.every 1000 (fun () -> Yuka.State.set now (!Platform.now ())));
+  <span class_="duration" title="The amount of time between from and to">(Yuka.text (Duration.text (Yuka.State.get now -. since)))</span>

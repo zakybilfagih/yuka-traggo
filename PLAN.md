@@ -159,7 +159,7 @@ and its pages checked in a browser against the reference.
    Traggo has no page to change one's own password, so neither does this.
 4. [x] **Tags**: tag definitions with colors and usage counts, create, edit,
    delete.
-5. [ ] **Time spans and timer**: the list view with cursor paging, create,
+5. [x] **Time spans and timer**: the list view with cursor paging, create,
    edit, delete, the tag input, running timers with continue and stop, the
    time zone cookie and offset field.
 6. [ ] **Calendar**: week, day, and month grids, drag to create, move, and

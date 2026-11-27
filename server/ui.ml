@@ -95,3 +95,27 @@ let revealed (s : session) = function
     users get 403, as Traggo's "permission denied". *)
 let posted_admin req f =
   posted req (fun s fields -> if s.user.admin then f s fields else Yuka.Server.text ~status:403 "permission denied")
+
+(** A local path to go back to, never another site. *)
+let safe_next = function
+  | Some n when String.length n > 0 && n.[0] = '/' && not (String.length n > 1 && (n.[1] = '/' || n.[1] = '\\')) -> n
+  | _ -> "/"
+
+(* The user's zone offset in seconds: the traggo-offset cookie, which the
+   page's script sets from the browser (client/main.ml); without it, the
+   server's zone. Traggo takes it from the browser with each request. *)
+let offset_cookie = "traggo-offset"
+
+let server_offset t =
+  let l, _ = Unix.mktime (Unix.localtime t) and g, _ = Unix.mktime (Unix.gmtime t) in
+  int_of_float (l -. g)
+
+let offset req =
+  match Option.bind (Yuka.Server.Request.cookie req offset_cookie) int_of_string_opt with
+  | Some o when abs o <= 14 * 3600 -> o
+  | _ -> server_offset (Unix.gettimeofday ())
+
+(** The answer to a form: a redirect, or, for the autosave of a time span
+    (client/main.ml, header yuka-autosave), the location as text. *)
+let go req location =
+  if Yuka.Server.Request.header req "yuka-autosave" = Some "1" then Yuka.Server.text location else redirect location

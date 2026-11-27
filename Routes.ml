@@ -24,14 +24,21 @@ let routes =
       Router.post Tag_create ~path:"/ui/tags" ~handler:Handlers.tag_create;
       Router.post Tag_update ~path:"/ui/tags/:key<string>" ~handler:Handlers.tag_update;
       Router.post Tag_delete ~path:"/ui/tags/:key<string>/delete" ~handler:Handlers.tag_delete;
+      Router.post Span_create ~path:"/ui/timespans" ~handler:Handlers.span_create;
+      Router.post Span_update ~path:"/ui/timespans/:id<int>" ~handler:Handlers.span_update;
+      Router.post Span_stop ~path:"/ui/timespans/:id<int>/stop" ~handler:Handlers.span_stop;
+      Router.post Span_continue ~path:"/ui/timespans/:id<int>/continue" ~handler:Handlers.span_continue;
+      Router.post Span_delete ~path:"/ui/timespans/:id<int>/delete" ~handler:Handlers.span_delete;
       Router.redirect ~path:"/" ~to_:(Temporary "/timesheet/list");
       Router.group ~path:"/" ~loader:Loaders.session ~layout:shell ~search:{ alert = optional string }
         [
-          Router.route Timesheet_list ~path:"/timesheet/list" ~page:timesheet_list;
+          Router.route Timesheet_list ~path:"/timesheet/list" ~page:timesheet_list ~loader:Loaders.timesheet
+            ~search:{ pages = default int 1; manual = optional bool; notes = optional int; prefill = optional string };
           Router.route Timesheet_calendar ~path:"/timesheet/calendar" ~page:timesheet_calendar;
           Router.route Dashboards ~path:"/dashboards" ~page:dashboards;
           Router.route Tags ~path:"/user/tags" ~page:Pages.tags ~loader:Loaders.tags ~search:{ edit = optional string };
-          Router.route Tag_new ~path:"/user/tags/new" ~page:tag_new ?overlay:tag_new_dialog;
+          Router.route Tag_new ~path:"/user/tags/new" ~page:tag_new ?overlay:tag_new_dialog
+            ~search:{ key = optional string; back = optional string };
           Router.route Tag_remove ~path:"/user/tags/:key<string>/delete" ~page:tag_remove ?overlay:tag_remove_dialog
             ~loader:Loaders.tag;
           Router.route Devices ~path:"/user/devices" ~page:Pages.devices ~loader:Loaders.devices

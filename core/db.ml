@@ -318,3 +318,152 @@ let delete_tag ~user_id key : (unit, string) result Lwt.t =
                     (C.with_transaction (fun () ->
                          let*? () = C.exec q_delete_tag (user_id, key) in
                          C.exec q_delete_span_tags (user_id, key))))))
+
+(* Time spans (timespan/*.go) *)
+
+module S = struct
+  let opt_time = Caqti_type.option D.time
+
+  let row =
+    let open Caqti_type in
+    product (fun id start_utc end_utc start_user end_user offset note -> (id, start_utc, end_utc, start_user, end_user, offset, note))
+    @@ proj int (fun (a, _, _, _, _, _, _) -> a)
+    @@ proj D.time (fun (_, b, _, _, _, _, _) -> b)
+    @@ proj opt_time (fun (_, _, c, _, _, _, _) -> c)
+    @@ proj D.time (fun (_, _, _, d, _, _, _) -> d)
+    @@ proj opt_time (fun (_, _, _, _, e, _, _) -> e)
+    @@ proj int (fun (_, _, _, _, _, f, _) -> f)
+    @@ proj string (fun (_, _, _, _, _, _, g) -> g)
+    @@ proj_end
+end
+
+let span_cols = "id, start_utc, end_utc, start_user_time, end_user_time, offset_utc, COALESCE(note, '')"
+
+let q_timers =
+  (T.int ->* S.row)
+    ("SELECT " ^ span_cols ^ " FROM time_spans WHERE user_id = ? AND end_user_time IS NULL ORDER BY start_user_time DESC")
+
+(* timespan/get.go: done spans, newest start first, a page at an offset. *)
+let q_done_spans =
+  (T.(t3 int int int) ->* S.row)
+    ("SELECT " ^ span_cols
+   ^ " FROM time_spans WHERE user_id = ? AND end_user_time IS NOT NULL ORDER BY start_user_time DESC, id DESC LIMIT ? OFFSET ?")
+
+(* The spans that overlap a wall-clock range, for the calendar. *)
+let q_spans_between =
+  (T.(t3 int D.time D.time) ->* S.row)
+    ("SELECT " ^ span_cols
+   ^ " FROM time_spans WHERE user_id = ? AND start_user_time < ? AND (end_user_time IS NULL OR end_user_time > ?) ORDER BY start_user_time")
+
+let q_span_by_id = (T.(t2 int int) ->? S.row) ("SELECT " ^ span_cols ^ " FROM time_spans WHERE user_id = ? AND id = ?")
+let q_span_tags = (T.int ->* T.(t2 string string)) "SELECT key, string_value FROM time_span_tags WHERE time_span_id = ? ORDER BY rowid"
+
+let q_insert_span =
+  (T.(t7 D.time S.opt_time D.time S.opt_time int int string) ->! T.int)
+    "INSERT INTO time_spans (start_utc, end_utc, start_user_time, end_user_time, offset_utc, user_id, note) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id"
+
+let q_update_span =
+  (T.(t7 D.time S.opt_time D.time S.opt_time int string int) ->. T.unit)
+    "UPDATE time_spans SET start_utc = ?, end_utc = ?, start_user_time = ?, end_user_time = ?, offset_utc = ?, note = ? WHERE id = ?"
+
+let q_insert_span_tag = (T.(t3 int string string) ->. T.unit) "INSERT INTO time_span_tags (time_span_id, key, string_value) VALUES (?, ?, ?)"
+let q_delete_span_tags_of = (T.int ->. T.unit) "DELETE FROM time_span_tags WHERE time_span_id = ?"
+let q_delete_span = (T.int ->. T.unit) "DELETE FROM time_spans WHERE id = ?"
+
+(* timespan/suggestvalue.go *)
+let q_suggest_values =
+  (T.(t3 int string string) ->* T.string)
+    "SELECT DISTINCT time_span_tags.string_value FROM time_span_tags JOIN time_spans ON time_spans.id = time_span_tags.time_span_id WHERE user_id = ? AND key = ? AND LOWER(string_value) LIKE LOWER(?) LIMIT 10"
+
+let with_tags (module C : Caqti_lwt.CONNECTION) rows =
+  Lwt_list.fold_left_s
+    (fun acc (id, start_utc, end_utc, start_user, end_user, offset, note) ->
+      match acc with
+      | Error _ -> Lwt.return acc
+      | Ok l ->
+          Lwt_result.map
+            (fun span_tags -> { Model.id; start_utc; end_utc; start_user; end_user; offset; note; span_tags } :: l)
+            (C.collect_list q_span_tags id))
+    (Ok []) rows
+  |> Lwt_result.map List.rev
+
+let spans q args =
+  use (fun (module C : Caqti_lwt.CONNECTION) -> Lwt_result.bind (C.collect_list q args) (with_tags (module C)))
+
+let timers user_id = spans q_timers user_id
+let done_spans ~user_id ~limit ~offset = spans q_done_spans (user_id, limit, offset)
+let spans_between ~user_id ~from ~to_ = spans q_spans_between (user_id, to_, from)
+
+let span_by_id ~user_id id =
+  Lwt.map (function [] -> None | s :: _ -> Some s)
+    (use (fun (module C : Caqti_lwt.CONNECTION) ->
+         Lwt_result.bind
+           (Lwt_result.map Option.to_list (C.find_opt q_span_by_id (user_id, id)))
+           (with_tags (module C))))
+
+let suggest_values ~user_id ~key query =
+  use (fun (module C : Caqti_lwt.CONNECTION) -> C.collect_list q_suggest_values (user_id, key, "%" ^ query ^ "%"))
+
+(** [start] and [end_] are UTC Unix seconds; [offset] the user's zone offset
+    in seconds, which gives the wall-clock times, as timespanToInternal. *)
+let span_times ~start ~end_ ~offset =
+  let o = Float.of_int offset in
+  (start, end_, start +. o, Option.map (fun e -> e +. o) end_)
+
+let check_span ~user_id ~start ~end_ tags =
+  match end_ with
+  | Some e when start > e -> Lwt.return (Error "start must be before end")
+  | _ ->
+      Lwt.map
+        (fun defined -> Timespan.check_tags ~defined:(List.map (fun (t : Model.tag) -> t.key) defined) tags)
+        (tags_of_user user_id)
+
+let write_tags (module C : Caqti_lwt.CONNECTION) id tags =
+  Lwt_list.fold_left_s
+    (fun acc (k, v) -> match acc with Error _ -> Lwt.return acc | Ok () -> C.exec q_insert_span_tag (id, k, v))
+    (Ok ()) tags
+
+(** timespan/create.go *)
+let create_span ~user_id ~start ~end_ ~offset ~tags ~note : (int, string) result Lwt.t =
+  Lwt.bind (check_span ~user_id ~start ~end_ tags) (function
+    | Error e -> Lwt.return (Error e)
+    | Ok () ->
+        let su, eu, sw, ew = span_times ~start ~end_ ~offset in
+        Lwt.map Result.ok
+          (use (fun (module C : Caqti_lwt.CONNECTION) ->
+               C.with_transaction (fun () ->
+                   Lwt_result.bind (C.find q_insert_span (su, eu, sw, ew, offset, user_id, note)) (fun id ->
+                       Lwt_result.map (fun () -> id) (write_tags (module C) id tags))))))
+
+(** timespan/update.go: replaces times, note and tags. *)
+let update_span ~user_id ~id ~start ~end_ ~offset ~tags ~note : (unit, string) result Lwt.t =
+  Lwt.bind (span_by_id ~user_id id) (function
+    | None -> Lwt.return (Error (Printf.sprintf "time span with id %d does not exist" id))
+    | Some _ ->
+        Lwt.bind (check_span ~user_id ~start ~end_ tags) (function
+          | Error e -> Lwt.return (Error e)
+          | Ok () ->
+              let su, eu, sw, ew = span_times ~start ~end_ ~offset in
+              Lwt.map Result.ok
+                (use (fun (module C : Caqti_lwt.CONNECTION) ->
+                     C.with_transaction (fun () ->
+                         Lwt_result.bind (C.exec q_update_span (su, eu, sw, ew, offset, note, id)) (fun () ->
+                             Lwt_result.bind (C.exec q_delete_span_tags_of id) (fun () -> write_tags (module C) id tags)))))))
+
+(** timespan/stop.go: ends a running span at [end_] (UTC), keeping its
+    tags (gorm's Save writes back the ones Traggo deletes there). *)
+let stop_span ~user_id ~id ~end_ ~offset : (unit, string) result Lwt.t =
+  Lwt.bind (span_by_id ~user_id id) (function
+    | None -> Lwt.return (Error (Printf.sprintf "time span with id %d does not exist" id))
+    | Some s when s.end_utc <> None -> Lwt.return (Error (Printf.sprintf "timespan with id %d has already an end date" id))
+    | Some s ->
+        let end_ = max end_ s.start_utc in
+        let su, eu, sw, ew = span_times ~start:s.start_utc ~end_:(Some end_) ~offset in
+        Lwt.map Result.ok
+          (use (fun (module C : Caqti_lwt.CONNECTION) -> C.exec q_update_span (su, eu, sw, ew, offset, s.note, id))))
+
+(** timespan/remove.go *)
+let delete_span ~user_id id : (unit, string) result Lwt.t =
+  Lwt.bind (span_by_id ~user_id id) (function
+    | None -> Lwt.return (Error (Printf.sprintf "timespan with id %d does not exist" id))
+    | Some _ -> Lwt.map Result.ok (use (fun (module C : Caqti_lwt.CONNECTION) -> C.exec q_delete_span id)))

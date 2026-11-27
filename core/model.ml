@@ -40,3 +40,18 @@ let device_expired ~now (d : device) =
 (** A tag definition (model/tagdefinition.go). [usages]: how many tags of
     the user's time spans have this key, as tag/get.go counts them. *)
 type tag = { key : string; color : string; usages : int }
+
+(** A time span (model/timespan.go). Times are Unix seconds. [start_user]
+    and [end_user] are the wall clock of the user when it was saved, stored
+    as if UTC; [offset] is that zone's offset in seconds. A span without an
+    end is a running timer. *)
+type time_span = {
+  id : int;
+  start_utc : float;
+  end_utc : float option;
+  start_user : float;
+  end_user : float option;
+  offset : int;
+  note : string;
+  span_tags : (string * string) list;
+}

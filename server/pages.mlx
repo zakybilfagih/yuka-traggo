@@ -40,7 +40,6 @@ let todo ~title ~stage =
   Yuka.Server.page ~title:(title ^ " - traggo") (fun () ->
       <div class_="paper todo"><p>(Yuka.text (Printf.sprintf "%s comes in stage %d of PLAN.md." title stage))</p></div>)
 
-let timesheet_list ~session:_ ~alert:_ () = todo ~title:"The time span list" ~stage:5
 let timesheet_calendar ~session:_ ~alert:_ () = todo ~title:"The calendar" ~stage:6
 let dashboards ~session:_ ~alert:_ () = todo ~title:"Dashboards" ~stage:8
 let settings ~session:_ ~alert:_ () = todo ~title:"Settings" ~stage:7
@@ -329,16 +328,18 @@ let tags ~session:_ ~(tags : Traggo_core.Model.tag list) ~edit ~alert () =
       </div>)
 
 (* tag/AddTagDialog.tsx, with its default color *)
-let tag_new_view frame ~session ~alert =
-  dialog frame ~session ~alert ~title:"Create Tag" ~back:(Routes.tags ()) (fun cancel ->
+let tag_new_view frame ~session ~key ~back ~alert =
+  let back = Option.map (fun b -> Ui.safe_next (Some b)) back in
+  dialog frame ~session ~alert ~title:"Create Tag" ~back:(Option.value back ~default:(Routes.tags ())) (fun cancel ->
       <form method_=`post action=(Routes.tag_create ()) autocomplete="off">
-        <label class_="standard-field"><span>"Name"</span>(input ~name:"key" ~label:"Name" ~autofocus:true ())</label>
+        (match back with Some b -> <input type_=`hidden name="back" value=b /> | None -> Yuka.empty)
+        <label class_="standard-field"><span>"Name"</span>(input ~name:"key" ~label:"Name" ?value:key ~autofocus:true ())</label>
         <div class_="standard-field"><span>"Color"</span><Yuka.Client><Color_picker color="#e6b3b3" form=None /></Yuka.Client></div>
         <div class_="dialog-actions">cancel <button type_=`submit class_="button text">"Create Tag"</button></div>
       </form>)
 
-let tag_new ~session ~alert () = tag_new_view Page ~session ~alert
-let tag_new_dialog ~session ~alert () = tag_new_view Overlay ~session ~alert
+let tag_new ~session ~key ~back ~alert () = tag_new_view Page ~session ~key ~back ~alert
+let tag_new_dialog ~session ~key ~back ~alert () = tag_new_view Overlay ~session ~key ~back ~alert
 
 (* The ConfirmDialog of TagPage.tsx *)
 let tag_remove_view frame ~session ~(tag : Traggo_core.Model.tag option) ~key ~alert =
@@ -358,6 +359,122 @@ let tag_remove_view frame ~session ~(tag : Traggo_core.Model.tag option) ~key ~a
 
 let tag_remove ~session ~tag ~key ~alert () = tag_remove_view Page ~session ~tag ~key ~alert
 let tag_remove_dialog ~session ~tag ~key ~alert () = tag_remove_view Overlay ~session ~tag ~key ~alert
+
+(* timespan/DailyPage.tsx: the tracker, the active timers, and the done
+   spans by day. Each card is a form that the page's script saves on each
+   change (client/main.ml); without JavaScript it has a Save button. *)
+
+let local_input ?form ~name ~label value =
+  <label class_="time-field">
+    <span>(Yuka.text label)</span>
+    (Yuka.element "input"
+       ([ Yuka.attr "type" "datetime-local"; Yuka.attr "name" name; Yuka.attr "value" value; Yuka.attr "aria-label" label ]
+       @ match form with Some f -> [ Yuka.attr "form" f ] | None -> [])
+       [])
+  </label>
+
+let tag_field ?form ~tags ~name ~id ~value ~back () =
+  let tags = List.map (fun (t : Traggo_core.Model.tag) -> (t.key, t.color, t.usages)) tags in
+  <Yuka.Client><Tag_input name id form value tags create=(Routes.tag_new ()) back /></Yuka.Client>
+
+let menu_post ~action label =
+  <form method_=`post action class_="inline-form"><button type_=`submit class_="menu-item">(Yuka.text label)</button></form>
+
+let span_card ~(t : Loaders.timesheet) ~notes (sp : Traggo_core.Model.time_span) =
+  let open Traggo_core in
+  let form = "span-" ^ string_of_int sp.id in
+  let tags = Timespan.tags_to_string sp.span_tags in
+  let show_notes = sp.note <> "" || notes = Some sp.id in
+  <div class_="paper span-card">
+    <form id=form method_=`post action=(Routes.span_update ~id:sp.id ()) class_="autosave" autocomplete="off" />
+    <div class_="span-row">
+      <div class_="span-tags">(tag_field ~form ~tags:t.tag_defs ~name:"tags" ~id:(form ^ "-tags") ~value:tags ~back:(Routes.timesheet_list ()) ())</div>
+      <div class_="span-times">
+        (local_input ~form ~name:"start" ~label:"start" (Timespan.to_local sp.start_user))
+        (match sp.end_user with
+         | Some e -> local_input ~form ~name:"end" ~label:"end" (Timespan.to_local e)
+         | None ->
+             <form method_=`post action=(Routes.span_stop ~id:sp.id ()) class_="inline-form">
+               <button type_=`submit class_="button text">"Stop"</button>
+             </form>)
+        (match sp.end_utc with
+         | Some e -> <span class_="duration" title="The amount of time between from and to">(Yuka.text (Duration.text (e -. sp.start_utc)))</span>
+         | None -> <Yuka.Client><Elapsed since=sp.start_utc /></Yuka.Client>)
+      </div>
+      <button type_=`submit class_="button text save-button" form=form>"Save"</button>
+      <Yuka.Client>
+        <More_menu>
+          (Yuka.fragment
+             [
+               (if sp.end_utc <> None then menu_post ~action:(Routes.span_continue ~id:sp.id ()) "Continue" else Yuka.empty);
+               <a class_="menu-item" href=(Routes.timesheet_list ~prefill:tags ())>"Copy tags"</a>;
+               <a class_="menu-item" href=(Routes.timesheet_list ~notes:sp.id ())>"Show Notes"</a>;
+               menu_post ~action:(Routes.span_delete ~id:sp.id ()) "Delete";
+             ])
+        </More_menu>
+      </Yuka.Client>
+    </div>
+    (if show_notes then
+       <label class_="standard-field note-field">
+         <span>"Note"</span>
+         (Yuka.element "textarea" [ Yuka.attr "name" "note"; Yuka.attr "form" form; Yuka.attr "class" "standard-input"; Yuka.attr "rows" "1" ]
+            [ Yuka.text sp.note ])
+       </label>
+     else Yuka.empty)
+  </div>
+
+let timesheet_list ~session:_ ~(timesheet : Loaders.timesheet) ~pages ~manual ~notes ~prefill ~alert () =
+  let t = timesheet in
+  Yuka.Server.page ~title:"Timesheet - traggo" (fun () ->
+      let open Traggo_core in
+      let manual = manual = Some true in
+      let today = Timespan.day (t.now +. Float.of_int t.offset) in
+      let wall_now = t.now +. Float.of_int t.offset in
+      (* Days in the order of the spans, newest first. *)
+      let days =
+        List.fold_left
+          (fun acc (sp : Model.time_span) ->
+            let h = Timespan.heading ~today sp.start_user in
+            match acc with (h', l) :: rest when h' = h -> (h, sp :: l) :: rest | _ -> (h, [ sp ]) :: acc)
+          [] t.spans
+        |> List.rev_map (fun (h, l) -> (h, List.rev l))
+      in
+      <div class_="daily">
+        (alert_view alert)
+        <form method_=`post action=(Routes.span_create ()) class_="paper tracker" autocomplete="off">
+          <div class_="span-tags">
+            (tag_field ~tags:t.tag_defs ~name:"tags" ~id:"tracker-tags" ~value:(Option.value prefill ~default:"")
+               ~back:(Routes.timesheet_list ()) ())
+          </div>
+          (if manual then
+             <div class_="span-times">
+               (local_input ~name:"start" ~label:"start" (Timespan.to_local (wall_now -. 900.)))
+               (local_input ~name:"end" ~label:"end" (Timespan.to_local wall_now))
+             </div>
+           else Yuka.empty)
+          <button type_=`submit class_="button text tall">(Yuka.text (if manual then "add" else "start"))</button>
+          <Yuka.Client>
+            <More_menu>
+              (Yuka.fragment
+                 [
+                   <a class_=(if manual then "menu-item" else "menu-item selected") href=(Routes.timesheet_list ())>"Tracker"</a>;
+                   <a class_=(if manual then "menu-item selected" else "menu-item") href=(Routes.timesheet_list ~manual:true ())>"Manual"</a>;
+                 ])
+            </More_menu>
+          </Yuka.Client>
+        </form>
+        (if t.timers = [] then Yuka.empty
+         else
+           Yuka.fragment
+             (<h2 class_="day-heading">"Active Timers"</h2> :: List.map (span_card ~t ~notes) t.timers))
+        (Yuka.fragment
+           (List.concat_map
+              (fun (h, l) -> <h2 class_="day-heading">(Yuka.text h)</h2> :: List.map (span_card ~t ~notes) l)
+              days))
+        (if List.length t.spans >= pages * Loaders.page_size then
+           <Yuka.Client><More_link href=(Routes.timesheet_list ~pages:(pages + 1) ()) /></Yuka.Client>
+         else Yuka.empty)
+      </div>)
 
 (* Traggo's login/LoginPage.tsx and LoginForm.tsx. Its form is a GraphQL
    mutation; here it posts. *)

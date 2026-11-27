@@ -1,0 +1,203 @@
+(* Traggo's TagSelector: the tags of a span as colored chips, an input for
+   the next "key:value", and suggestions: the keys by usages, then the
+   values used with a key (the suggest_values query), and an offer to
+   create an unknown key. The value posts as [name], "key:value key:value".
+
+   The server render, and so the page without JavaScript, is a plain text
+   field with that string; once the island runs it shows the chips.
+   [tags]: (key, color, usages) of the user's tag definitions. [id]: of the
+   posted field, which gets a change event on each change, for autosave.
+   [create]: the page that creates a tag, given ?key= and ?back=. *)
+
+type mode = Plain | Chips
+
+let parse s =
+  String.split_on_char ' ' s
+  |> List.filter (( <> ) "")
+  |> List.filter_map (fun t ->
+         match String.split_on_char ':' t with [ k; v ] when v <> "" -> Some (String.lowercase_ascii k, v) | _ -> None)
+
+let label (k, v) = k ^ ":" ^ v
+
+let[@client] make ~(name : string) ~(id : string) ~(form : string option) ~(value : string)
+    ~(tags : (string * string * int) list) ~(create : string) ~(back : string) () =
+  let with_form attrs = match form with Some f -> Yuka.attr "form" f :: attrs | None -> attrs in
+  let mode = Yuka.State.make Plain in
+  let entries = Yuka.State.make (parse value) in
+  let current = Yuka.State.make "" in
+  let highlighted = Yuka.State.make 0 in
+  let error = Yuka.State.make "" in
+  let opened = Yuka.State.make false in
+  Yuka.Effect.after (fun () -> Yuka.State.set mode Chips);
+  let color k = match List.find_opt (fun (k', _, _) -> k' = k) tags with Some (_, c, _) -> c | None -> "gray" in
+  let known k = List.exists (fun (k', _, _) -> k' = k) tags in
+  (* The chips only: a half-typed tag is not saved. *)
+  let full () = String.concat " " (List.map label (Yuka.State.get entries)) in
+  let changed () = !Platform.changed id in
+  let set_entries l =
+    Yuka.State.set entries l;
+    changed ()
+  in
+  (* The key and value typed so far. *)
+  let split () =
+    match String.index_opt (Yuka.State.get current) ':' with
+    | Some i ->
+        let c = Yuka.State.get current in
+        (String.lowercase_ascii (String.sub c 0 i), Some (String.sub c (i + 1) (String.length c - i - 1)))
+    | None -> (String.lowercase_ascii (Yuka.State.get current), None)
+  in
+  let values =
+    Yuka.Remote.make
+      ~enabled:(fun () -> match split () with k, Some _ -> known k | _ -> false)
+      Actions.suggest_values
+      (fun () -> match split () with k, Some q -> [ k; q ] | k, None -> [ k; "" ])
+  in
+  (* `Key k, `Value (k, v), `Create k *)
+  let suggestions () =
+    let used = List.map fst (Yuka.State.get entries) in
+    match split () with
+    | k, Some v when known k && not (List.mem k used) ->
+        let found = Option.value (Yuka.Status.data (Yuka.State.get (Yuka.Remote.state values))) ~default:[] in
+        let found = if v <> "" && not (List.mem v found) then v :: found else found in
+        List.map (fun v -> `Value (k, v)) found
+    | k, _ ->
+        let keys =
+          List.filter (fun (k', _, _) -> String.starts_with ~prefix:k k' && not (List.mem k' used)) tags
+          |> List.sort (fun (_, _, a) (_, _, b) -> compare b a)
+          |> List.map (fun (k', _, _) -> `Key k')
+        in
+        let keys = if List.mem k used then `Used k :: keys else keys in
+        List.filteri (fun i _ -> i < 5) (if k <> "" && not (known k) then `Create k :: keys else keys)
+  in
+  let choose = function
+    | `Key k -> Yuka.State.set current (k ^ ":")
+    | `Value e ->
+        Yuka.State.set current "";
+        set_entries (Yuka.State.get entries @ [ e ])
+    | `Create k ->
+        Yuka.Browser.navigate (Yuka.Router.with_query create [ ("key", k); ("back", back) ])
+    | `Used _ -> ()
+  in
+  let item_label = function
+    | `Key k -> k
+    | `Value e -> label e
+    | `Create k -> "create tag '" ^ k ^ "'"
+    | `Used k -> "'" ^ k ^ "' is already used"
+  in
+  (* A space ends a tag, as TagSelector's addValues. *)
+  let typed text =
+    Yuka.State.set highlighted 0;
+    Yuka.State.set error "";
+    if String.contains text ' ' then begin
+      let tokens = String.split_on_char ' ' text |> List.filter (( <> ) "") in
+      let rec add acc = function
+        | [] -> (acc, "")
+        | t :: rest -> (
+            match String.split_on_char ':' t with
+            | [ k; v ] when v <> "" && known (String.lowercase_ascii k)
+                            && not (List.mem_assoc (String.lowercase_ascii k) acc) ->
+                add (acc @ [ (String.lowercase_ascii k, v) ]) rest
+            | [ k; v ] when v <> "" && known (String.lowercase_ascii k) ->
+                Yuka.State.set error ("'" ^ String.lowercase_ascii k ^ "' is already used");
+                (acc, String.concat " " (t :: rest))
+            | [ k; _ ] when known (String.lowercase_ascii k) ->
+                Yuka.State.set error ("'" ^ String.lowercase_ascii k ^ "' requires a value");
+                (acc, String.concat " " (t :: rest))
+            | [ k ] | [ k; _ ] ->
+                Yuka.State.set error ("'" ^ String.lowercase_ascii k ^ "' does not exist");
+                (acc, String.concat " " (t :: rest))
+            | _ ->
+                Yuka.State.set error (t ^ " has too many colons");
+                (acc, String.concat " " (t :: rest)))
+      in
+      let l, rest = add (Yuka.State.get entries) tokens in
+      Yuka.State.set current (String.trim rest);
+      set_entries l
+    end
+    else Yuka.State.set current text
+  in
+  let key_down event =
+    let n = List.length (suggestions ()) in
+    match Yuka.Event.key event with
+    | "ArrowDown" when n > 0 ->
+        Yuka.Event.prevent_default event;
+        Yuka.State.update highlighted (fun i -> (i + 1) mod n)
+    | "ArrowUp" when n > 0 ->
+        Yuka.Event.prevent_default event;
+        Yuka.State.update highlighted (fun i -> (i + n - 1) mod n)
+    | "Enter" when Yuka.State.get current <> "" ->
+        Yuka.Event.prevent_default event;
+        (match List.nth_opt (suggestions ()) (Yuka.State.get highlighted) with Some s -> choose s | None -> ())
+    | "Backspace" when Yuka.State.get current = "" && Yuka.State.get entries <> [] ->
+        Yuka.Event.prevent_default event;
+        let l = Yuka.State.get entries in
+        let last = List.nth l (List.length l - 1) in
+        Yuka.State.set current (label last);
+        set_entries (List.filteri (fun i _ -> i < List.length l - 1) l)
+    | "Escape" -> Yuka.State.set opened false
+    | _ -> ()
+  in
+  Yuka.hole (fun () ->
+      match Yuka.State.get mode with
+      | Plain ->
+          Yuka.element "input"
+            (with_form
+               [ Yuka.attr "id" id; Yuka.attr "name" name; Yuka.attr "value" value; Yuka.attr "class" "tag-text";
+                 Yuka.attr "placeholder" "Enter Tags"; Yuka.attr "aria-label" "Tags"; Yuka.attr "autocomplete" "off" ])
+            []
+      | Chips ->
+          Yuka.element "div" [ Yuka.attr "class" "tag-input" ]
+            [
+              Yuka.element "input"
+                (with_form
+                   [ Yuka.attr "type" "hidden"; Yuka.attr "id" id; Yuka.attr "name" name; Yuka.hole_attr "value" (fun () -> Some (full ())) ])
+                [];
+              Yuka.hole (fun () ->
+                  Yuka.fragment
+                    (List.map
+                       (fun ((k, _) as e) ->
+                         let c = color k in
+                         Yuka.element "button"
+                           [ Yuka.attr "type" "button"; Yuka.attr "class" "chip";
+                             Yuka.attr "style" ("background:" ^ c ^ ";color:" ^ Color.text_on c);
+                             Yuka.attr "title" "Click to edit";
+                             Yuka.on "click" (fun _ ->
+                                 if Yuka.State.get current = "" then begin
+                                   Yuka.State.set current (label e);
+                                   set_entries (List.filter (fun x -> x != e) (Yuka.State.get entries))
+                                 end
+                                 else Yuka.State.set error "Input is not empty.") ]
+                           [ Yuka.text (label e) ])
+                       (Yuka.State.get entries)));
+              Yuka.element "input"
+                [ Yuka.attr "class" "tag-text"; Yuka.attr "placeholder" "Enter Tags"; Yuka.attr "aria-label" "Tags";
+                  Yuka.attr "autocomplete" "off";
+                  Yuka.hole_attr "value" (fun () -> Some (Yuka.State.get current));
+                  Yuka.on "input" (fun e -> typed (Yuka.Event.target_value e));
+                  Yuka.on "focus" (fun _ -> Yuka.State.set opened true);
+                  Yuka.on "blur" (fun _ -> Yuka.State.set opened false);
+                  Yuka.on "keydown" key_down ]
+                [];
+              Yuka.hole (fun () ->
+                  match Yuka.State.get error with
+                  | "" -> Yuka.empty
+                  | m -> Yuka.element "div" [ Yuka.attr "class" "tag-error"; Yuka.attr "role" "alert" ] [ Yuka.text m ]);
+              Yuka.hole (fun () ->
+                  let s = suggestions () in
+                  if (not (Yuka.State.get opened)) || s = [] then Yuka.empty
+                  else
+                    Yuka.element "div" [ Yuka.attr "class" "paper suggestions"; Yuka.attr "role" "listbox" ]
+                      (List.mapi
+                         (fun i x ->
+                           Yuka.element "div"
+                             [ Yuka.attr "role" "option";
+                               Yuka.attr "class"
+                                 ((if i = Yuka.State.get highlighted then "suggestion selected" else "suggestion")
+                                 ^ match x with `Used _ -> " disabled" | _ -> "");
+                               (* mousedown, before the blur of the input closes the list *)
+                               Yuka.on "mousedown" (fun e ->
+                                   Yuka.Event.prevent_default e;
+                                   choose x) ]
+                             [ Yuka.text (item_label x) ])
+                         s));
+            ])
