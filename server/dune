@@ -1,0 +1,24 @@
+(executable
+ (name main)
+ (libraries
+  app_shared
+  traggo_core
+  yuka
+  yuka-server
+  ache
+  lwt
+  lwt.unix
+  unix
+  uri
+  magic-mime
+  mirage-crypto-rng
+  mirage-crypto-rng.unix)
+ (preprocess
+  (pps yuka.ppx)))
+
+(rule
+ (targets yuka_routes.ml)
+ (action
+  (with-stdout-to
+   yuka_routes.ml
+   (run %{bin:yuka} routes --server --shared-module App_shared.Routes --source %{dep:../Routes.ml}))))

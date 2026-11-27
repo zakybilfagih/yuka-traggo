@@ -1,0 +1,102 @@
+open App_shared
+
+(* The release of Traggo this clone follows, shown where Traggo shows
+   version@commit. *)
+let version = "0.8.3@yuka"
+
+let theme_class theme = "app theme-" ^ theme
+
+let alert_view = function
+  | None -> Yuka.empty
+  | Some message -> <p class_="alert" role=`alert>(Yuka.text message)</p>
+
+(* The layout of Traggo's common/Page.tsx: a permanent drawer of 240px from
+   960px up, else a temporary one behind the hamburger; the app bar with
+   the page title and the user menu (Settings, Logout). *)
+let shell ~(session : Ui.session) ~children () =
+  <div class_=(theme_class session.theme)>
+    <Yuka.Client start=`Idle><Nav_progress /></Yuka.Client>
+    <Yuka.Client><Drawer admin=session.user.admin dashboards=[] version /></Yuka.Client>
+    <header class_="appbar">
+      <Yuka.Client><Drawer_button /></Yuka.Client>
+      <h1 class_="appbar-title"><Yuka.Client><Page_title /></Yuka.Client></h1>
+      <Yuka.Client>
+        <User_menu name=session.user.name>
+          (Yuka.fragment
+             [
+               <a class_="menu-item" href=(Routes.settings ())>"Settings"</a>;
+               <form method_=`post action=(Routes.logout ()) class_="inline-form">
+                 <button type_=`submit class_="menu-item">"Logout"</button>
+               </form>;
+             ])
+        </User_menu>
+      </Yuka.Client>
+    </header>
+    <main class_="content">children</main>
+  </div>
+
+(* The pages of later stages (PLAN.md) show what is to come. *)
+let todo ~title ~stage =
+  Yuka.Server.page ~title:(title ^ " - traggo") (fun () ->
+      <div class_="paper todo"><p>(Yuka.text (Printf.sprintf "%s comes in stage %d of PLAN.md." title stage))</p></div>)
+
+let timesheet_list ~session:_ ~alert:_ () = todo ~title:"The time span list" ~stage:5
+let timesheet_calendar ~session:_ ~alert:_ () = todo ~title:"The calendar" ~stage:6
+let dashboards ~session:_ ~alert:_ () = todo ~title:"Dashboards" ~stage:8
+let tags ~session:_ ~alert:_ () = todo ~title:"Tags" ~stage:4
+let devices ~session:_ ~alert:_ () = todo ~title:"Devices" ~stage:2
+let settings ~session:_ ~alert:_ () = todo ~title:"Settings" ~stage:7
+let users ~session:_ ~alert:_ () = todo ~title:"User management" ~stage:3
+
+(* Traggo's login/LoginPage.tsx and LoginForm.tsx. Its form is a GraphQL
+   mutation; here it posts. *)
+let login ~signed_out:() ~failed () =
+  Yuka.Server.page ~title:"Login - traggo" (fun () ->
+      <div class_=(theme_class "GruvboxDark")>
+        <main class_="login">
+          <div class_="paper default-paper">
+            <h1 class_="login-title">"traggo"</h1>
+            <form method_=`post action=(Routes.login_post ()) autocomplete="off">
+              (if failed = Some true then
+                 <p class_="alert" role=`alert>"Login failed: username/password combination does not exist"</p>
+               else Yuka.empty)
+              <label class_="outlined-field">
+                <input name="username" required=true autofocus=true placeholder=" " autocomplete="username" />
+                <span>"username *"</span>
+              </label>
+              <label class_="outlined-field">
+                <input type_=`password name="password" required=true placeholder=" " autocomplete="current-password" />
+                <span>"password *"</span>
+              </label>
+              <label class_="remember"><input type_=`checkbox name="remember" /> "Remember Me"</label>
+              <button type_=`submit class_="button contained large full">"Login"</button>
+            </form>
+          </div>
+          <footer class_="login-footer">
+            <a href="https://github.com/traggo/server">"Source Code"</a>
+            " | "
+            <a href="https://github.com/traggo/server/issues">"Bug Tracker"</a>
+            (Yuka.text (" | " ^ version))
+          </footer>
+        </main>
+      </div>)
+
+let not_found ~path () =
+  Yuka.Server.page ~title:"Not found - traggo" (fun () ->
+      <div class_=(theme_class "GruvboxDark")>
+        <main class_="login">
+          <div class_="paper default-paper">
+            <h1>"Not found"</h1>
+            <p>(Yuka.text ("No page at " ^ path))</p>
+            <a href="/">"Back to traggo"</a>
+          </div>
+        </main>
+      </div>)
+
+let error_page () =
+  Yuka.Server.page ~title:"Error - traggo" (fun () ->
+      <div class_=(theme_class "GruvboxDark")>
+        <main class_="login">
+          <div class_="paper default-paper"><h1>"Error"</h1><a href="/">"Back to traggo"</a></div>
+        </main>
+      </div>)

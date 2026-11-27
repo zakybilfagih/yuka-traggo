@@ -1,0 +1,5 @@
+(test
+ (name core_test)
+ (deps
+  (glob_files *.sql))
+ (libraries traggo_core caqti caqti-lwt alcotest lwt lwt.unix unix mirage-crypto-rng.unix))

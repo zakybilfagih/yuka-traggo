@@ -1,0 +1,8 @@
+{
+  "name": "yuka-traggo",
+  "private": true,
+  "description": "Traggo on Yuka: the client bundle build",
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

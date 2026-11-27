@@ -1,0 +1,17 @@
+(library
+ (name traggo_core)
+ (libraries
+  caqti
+  caqti.classic
+  caqti-lwt
+  caqti-lwt.unix
+  caqti-driver-sqlite3
+  uri
+  lwt
+  lwt.unix
+  ptime
+  ptime.clock.os
+  mirage-crypto-rng
+  mirage-crypto-rng.unix
+  safepass
+  unix))

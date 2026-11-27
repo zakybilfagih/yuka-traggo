@@ -1,0 +1,56 @@
+(* The drawer of Traggo's Page.tsx: the title and version, Dashboards,
+   Timesheet, User and, for admins, Admin. From 960px it is always shown;
+   below, the hamburger (drawer_button.mlx) sets [shown] and it slides over
+   the page. Without JavaScript the hamburger links to #drawer, shown
+   while it is the :target. [dashboards]: (id, name), filled in stage 8. *)
+
+let shown = Yuka.State.make false
+
+let[@client] make ~(admin : bool) ~(dashboards : (int * string) list) ~(version : string) () =
+  let close _ = Yuka.State.set shown false in
+  Yuka.Effect.after (fun () ->
+      Yuka.Browser.on_window "keydown" (fun event -> if Yuka.Event.key event = "Escape" then close ()));
+  let current is () = match Yuka.State.get (Routes.current ()) with Some r when is r -> `page | _ -> `false_ in
+  let item ?(is = fun _ -> false) href icon label =
+    <a class_="drawer-item" href aria_current=(current is ()) on_click=close>
+      <span class_="drawer-icon">(Icons.svg icon)</span>
+      <span>(Yuka.text label)</span>
+    </a>
+  in
+  let section title items =
+    <div class_="drawer-section"><div class_="drawer-subheader">(Yuka.text title)</div>(Yuka.fragment items)</div>
+  in
+  Yuka.fragment
+    [
+      <nav id="drawer" class_=(if Yuka.State.get shown then "drawer open" else "drawer") aria_label="Main">
+        <div class_="drawer-head">
+          <a class_="drawer-brand" href="https://github.com/traggo" target=`_blank>"traggo"</a>
+          <a class_="drawer-version" href="https://github.com/traggo/server/releases" target=`_blank>(Yuka.text version)</a>
+        </div>
+        (section "Dashboards"
+           (List.map (fun (id, name) -> item ("/dashboard/" ^ string_of_int id) Icons.dashboard name) dashboards
+           @ [
+               (if dashboards = [] then <div class_="drawer-item disabled">"no dashboards added"</div> else Yuka.empty);
+               item ~is:(function Routes.Dashboards _ -> true | _ -> false) (Routes.dashboards ()) Icons.manage "Manage";
+             ]))
+        (section "Timesheet"
+           [
+             item ~is:(function Routes.Timesheet_list _ -> true | _ -> false) (Routes.timesheet_list ()) Icons.timeline "List";
+             item ~is:(function Routes.Timesheet_calendar _ -> true | _ -> false) (Routes.timesheet_calendar ()) Icons.calendar
+               "Calendar";
+           ])
+        (section "User"
+           [
+             item ~is:(function Routes.Tags _ -> true | _ -> false) (Routes.tags ()) Icons.label "Tags";
+             item ~is:(function Routes.Devices _ -> true | _ -> false) (Routes.devices ()) Icons.devices "Devices";
+             item ~is:(function Routes.Settings _ -> true | _ -> false) (Routes.settings ()) Icons.settings "Settings";
+           ])
+        (if admin then
+           section "Admin" [ item ~is:(function Routes.Users _ -> true | _ -> false) (Routes.users ()) Icons.users "Users" ]
+         else Yuka.empty)
+      </nav>;
+      <a class_="drawer-backdrop" href="#_" aria_label="Close the menu" tabindex=(-1)
+        on_click=(fun event ->
+          Yuka.Event.prevent_default event;
+          close ())></a>;
+    ]

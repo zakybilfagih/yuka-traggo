@@ -1,0 +1,30 @@
+(* Traggo v0.8.3's model/ as records, one per table, added stage by stage. *)
+
+(** [pass]: the bcrypt hash, a blob, as Go's []byte. *)
+type user = { id : int; name : string; pass : string; admin : bool }
+
+(** A signed-in browser or API client (model/device.go). [token] is its
+    secret; [created_at] and [active_at] are Unix seconds. *)
+type device = {
+  id : int;
+  token : string;
+  name : string;
+  user_id : int;
+  created_at : float;
+  type_ : device_type;
+  active_at : float;
+}
+
+and device_type = Short_expiry | Long_expiry | No_expiry
+
+let device_type_to_string = function Short_expiry -> "ShortExpiry" | Long_expiry -> "LongExpiry" | No_expiry -> "NoExpiry"
+
+let device_type_of_string = function
+  | "ShortExpiry" -> Some Short_expiry
+  | "LongExpiry" -> Some Long_expiry
+  | "NoExpiry" -> Some No_expiry
+  | _ -> None
+
+(** DeviceType.Seconds: how long a device stays signed in without use, and
+    the max-age of its cookie. *)
+let device_seconds = function Short_expiry -> 60 * 60 | Long_expiry -> 60 * 60 * 24 * 30 | No_expiry -> 60 * 60 * 24 * 365

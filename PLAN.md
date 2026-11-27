@@ -146,7 +146,7 @@ except where a decision below says otherwise.
 Each stage is one commit, and ends with `make build` and `make test` passing
 and its pages checked in a browser against the reference.
 
-1. [ ] **Scaffold**: copy the yuka-gotify setup, rename to yuka-traggo, config
+1. [x] **Scaffold**: copy the yuka-gotify setup, rename to yuka-traggo, config
    from `TRAGGO_*` and `.env`, schema creation, default admin, an empty signed-in
    shell with Traggo's layout, `make reference`, the schema test.
 2. [ ] **Auth and devices**: sign-in with remember me, sign-out, device

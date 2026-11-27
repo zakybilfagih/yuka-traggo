@@ -1,0 +1,10 @@
+(* The hamburger of the app bar, below 960px. Without JavaScript a link to #drawer. *)
+
+let[@client] make () =
+  <a class_="icon-button menu-button" href="#drawer" aria_label="Open drawer" aria_controls="drawer"
+    aria_expanded=(Yuka.State.get Drawer.shown)
+    on_click=(fun event ->
+      Yuka.Event.prevent_default event;
+      Yuka.State.update Drawer.shown not)>
+    (Icons.svg Icons.menu)
+  </a>

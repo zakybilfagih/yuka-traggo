@@ -1,0 +1,23 @@
+(* The user button of the app bar, as Traggo's: the account icon and the
+   name, opening a menu with the children (Settings, Logout). A <details>,
+   so it works without JavaScript; with it, the island closes it on a click
+   on an item, outside, or Escape. *)
+
+let[@client] make ~(name : string) ~children () =
+  let shown = Yuka.State.make false in
+  Yuka.Effect.after (fun () ->
+      Yuka.Browser.on_window "keydown" (fun event -> if Yuka.Event.key event = "Escape" then Yuka.State.set shown false));
+  Yuka.element "details"
+    [ Yuka.attr "class" "user-menu"; Yuka.hole_attr "open" (fun () -> if Yuka.State.get shown then Some "" else None) ]
+    [
+      <summary class_="text-button"
+        on_click=(fun event ->
+          Yuka.Event.prevent_default event;
+          Yuka.State.update shown not)>
+        (Icons.svg Icons.account) <span>(Yuka.text name)</span>
+      </summary>;
+      Yuka.hole (fun () ->
+          if Yuka.State.get shown then <div class_="menu-backdrop" on_click=(fun _ -> Yuka.State.set shown false) />
+          else Yuka.empty);
+      <div class_="paper menu" on_click=(fun _ -> Yuka.State.set shown false)>children</div>;
+    ]

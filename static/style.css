@@ -1,0 +1,407 @@
+/* The look of Traggo v0.8.3's Material UI (v4), in plain CSS. The palettes
+   are those of ui/src/provider/ThemeProvider.tsx. */
+
+.app {
+  --primary: #a89984;
+  --on-primary: rgba(0, 0, 0, 0.87);
+  --secondary: #f44336;
+  --link: #458588;
+  --bg: #282828;
+  --paper: #32302f;
+  --text: #fbf1d4;
+  --muted: rgba(255, 255, 255, 0.7);
+  --disabled: rgba(255, 255, 255, 0.5);
+  --divider: rgba(255, 255, 255, 0.12);
+  --hover: rgba(255, 255, 255, 0.08);
+  --selected: rgba(255, 255, 255, 0.16);
+  --input-border: rgba(255, 255, 255, 0.23);
+  color-scheme: dark;
+}
+
+.app.theme-GruvboxLight {
+  --primary: #7c6f64;
+  --on-primary: #fff;
+  --link: #458588;
+  --bg: #fbf1c7;
+  --paper: #f9f5d7;
+  --text: #282828;
+  --muted: rgba(0, 0, 0, 0.54);
+  --disabled: rgba(0, 0, 0, 0.38);
+  --divider: rgba(0, 0, 0, 0.12);
+  --hover: rgba(0, 0, 0, 0.04);
+  --selected: rgba(0, 0, 0, 0.08);
+  --input-border: rgba(0, 0, 0, 0.23);
+  color-scheme: light;
+}
+
+.app.theme-MaterialLight {
+  --primary: #455a64;
+  --on-primary: #fff;
+  --link: #2980b9;
+  --bg: #eeeeee;
+  --paper: #fff;
+  --text: rgba(0, 0, 0, 0.87);
+  --muted: rgba(0, 0, 0, 0.54);
+  --disabled: rgba(0, 0, 0, 0.38);
+  --divider: rgba(0, 0, 0, 0.12);
+  --hover: rgba(0, 0, 0, 0.04);
+  --selected: rgba(0, 0, 0, 0.08);
+  --input-border: rgba(0, 0, 0, 0.23);
+  color-scheme: light;
+}
+
+.app.theme-MaterialDark {
+  --primary: #455a64;
+  --on-primary: #fff;
+  --link: #3498db;
+  --bg: #303030;
+  --paper: #424242;
+  --text: #fff;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  font-family: Roboto, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.43;
+  letter-spacing: 0.01071em;
+}
+
+.app {
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.app a { color: var(--link); text-decoration: none; }
+
+.paper {
+  background: var(--paper);
+  color: var(--text);
+  border-radius: 4px;
+  box-shadow: 0 2px 1px -1px rgba(0, 0, 0, 0.2), 0 1px 1px 0 rgba(0, 0, 0, 0.14), 0 1px 3px 0 rgba(0, 0, 0, 0.12);
+}
+
+.alert {
+  margin: 8px 0;
+  padding: 6px 16px;
+  border-radius: 4px;
+  background: #d32f2f;
+  color: #fff;
+  text-align: left;
+}
+
+/* Buttons */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 64px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  font-weight: 500;
+  font-size: 0.875rem;
+  line-height: 1.75;
+  letter-spacing: 0.02857em;
+  text-transform: uppercase;
+  cursor: pointer;
+  background: transparent;
+  color: inherit;
+}
+
+.button.contained {
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: 0 3px 1px -2px rgba(0, 0, 0, 0.2), 0 2px 2px 0 rgba(0, 0, 0, 0.14), 0 1px 5px 0 rgba(0, 0, 0, 0.12);
+}
+
+.button.large { padding: 8px 22px; font-size: 0.9375rem; }
+.button.full { width: 100%; }
+
+.icon-button {
+  display: inline-flex;
+  padding: 12px;
+  border-radius: 50%;
+  color: inherit !important;
+}
+
+.icon-button:hover { background: var(--hover); }
+
+/* Login: login/LoginPage.tsx and common/DefaultPaper.tsx */
+
+.login {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 95vh;
+}
+
+.default-paper {
+  width: 400px;
+  max-width: 100%;
+  padding: 32px 24px 24px;
+  text-align: center;
+  border-radius: 0;
+  border-top: 5px solid var(--primary);
+  box-shadow: 0 6px 6px -3px rgba(0, 0, 0, 0.2), 0 10px 14px 1px rgba(0, 0, 0, 0.14), 0 4px 18px 3px rgba(0, 0, 0, 0.12);
+}
+
+.login-title {
+  margin: 0 0 0.35em;
+  font-size: 6rem;
+  font-weight: 300;
+  line-height: 1.167;
+  letter-spacing: -0.01562em;
+}
+
+/* An outlined TextField with margin="dense": the label sits in the input
+   until it has focus or a value (:placeholder-shown, its placeholder is " "). */
+.outlined-field {
+  position: relative;
+  display: block;
+  margin: 8px 0 4px;
+}
+
+.outlined-field input {
+  width: 100%;
+  padding: 10.5px 14px;
+  border: 1px solid var(--input-border);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.1876em;
+}
+
+.outlined-field input:hover { border-color: var(--text); }
+.outlined-field input:focus { outline: none; border: 2px solid var(--primary); padding: 9.5px 13px; }
+
+.outlined-field span {
+  position: absolute;
+  left: 14px;
+  top: 10.5px;
+  color: var(--muted);
+  font-size: 1rem;
+  pointer-events: none;
+  transform-origin: top left;
+  transition: transform 200ms cubic-bezier(0, 0, 0.2, 1), color 200ms;
+}
+
+.outlined-field input:focus + span,
+.outlined-field input:not(:placeholder-shown) + span {
+  transform: translate(-4px, -17px) scale(0.75);
+  background: var(--paper);
+  padding: 0 4px;
+}
+
+.outlined-field input:focus + span { color: var(--primary); }
+
+.remember {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 16px 9px 0;
+  font-size: 1rem;
+}
+
+.remember input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
+.default-paper .button { margin-top: 8px; }
+
+.login-footer {
+  position: absolute;
+  bottom: 10px;
+  font-size: 1rem;
+  line-height: 1.75;
+}
+
+.login-footer a { margin: 0 2px; }
+
+/* The shell: common/Page.tsx */
+
+.appbar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 16px;
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: 0 2px 4px -1px rgba(0, 0, 0, 0.2), 0 4px 5px 0 rgba(0, 0, 0, 0.14), 0 1px 10px 0 rgba(0, 0, 0, 0.12);
+}
+
+.appbar-title {
+  flex-grow: 1;
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.6;
+  letter-spacing: 0.0075em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menu-button { margin: 0 20px 0 -12px; }
+
+.content {
+  padding: 72px 8px 16px;
+}
+
+.drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1200;
+  width: 240px;
+  overflow-y: auto;
+  background: var(--paper);
+  color: var(--text);
+  transform: translateX(-100%);
+  transition: transform 225ms cubic-bezier(0, 0, 0.2, 1);
+}
+
+.drawer.open, .drawer:target {
+  transform: none;
+  box-shadow: 0 8px 10px -5px rgba(0, 0, 0, 0.2), 0 16px 24px 2px rgba(0, 0, 0, 0.14), 0 6px 30px 5px rgba(0, 0, 0, 0.12);
+}
+
+.drawer-backdrop { display: none; }
+
+.drawer.open + .drawer-backdrop, .drawer:target + .drawer-backdrop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 1199;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.drawer-head {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 56px;
+  text-align: center;
+  border-bottom: 1px solid var(--divider);
+}
+
+.app .drawer-brand { color: var(--text); font-size: 1.5rem; line-height: 1.334; }
+.app .drawer-version { color: var(--text); font-size: 0.875rem; font-weight: 500; line-height: 1.57; }
+
+.drawer-section { padding-bottom: 8px; border-bottom: 1px solid var(--divider); }
+
+.drawer-subheader {
+  padding: 0 16px;
+  line-height: 48px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.app .drawer-item {
+  display: flex;
+  align-items: center;
+  padding: 4px 16px;
+  min-height: 36px;
+  color: var(--text);
+  font-size: 0.875rem;
+}
+
+.app .drawer-item:hover { background: var(--hover); }
+.app .drawer-item[aria-current="page"] { background: var(--selected); }
+.drawer-item.disabled { color: var(--disabled) !important; }
+.drawer-icon { display: inline-flex; min-width: 56px; }
+
+/* From md (960px): a permanent drawer, and the app bar beside it. */
+@media (min-width: 960px) {
+  .drawer { transform: none; border-right: 1px solid var(--divider); box-shadow: none !important; }
+  .drawer.open + .drawer-backdrop, .drawer:target + .drawer-backdrop { display: none; }
+  .appbar { left: 240px; }
+  .content { margin-left: 240px; }
+  .menu-button { display: none; }
+}
+
+@media (min-width: 600px) {
+  .appbar { min-height: 64px; padding: 0 24px; }
+  .drawer-head { min-height: 64px; }
+  .content { padding-top: 80px; }
+}
+
+/* The user menu */
+
+.user-menu { position: relative; }
+
+.user-menu summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  list-style: none;
+  cursor: pointer;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.02857em;
+}
+
+.user-menu summary::-webkit-details-marker { display: none; }
+.user-menu summary:hover { background: rgba(0, 0, 0, 0.04); }
+
+.menu {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1300;
+  min-width: 112px;
+  padding: 8px 0;
+}
+
+.menu-backdrop { position: fixed; inset: 0; z-index: 1299; }
+
+.app .menu-item {
+  display: block;
+  width: 100%;
+  padding: 6px 16px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+}
+
+.app .menu-item:hover { background: var(--hover); }
+.inline-form { margin: 0; }
+
+.todo { padding: 16px; color: var(--muted); }
+
+/* The bar of a client navigation */
+
+.nav-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2000;
+  height: 3px;
+  width: 0;
+  background: var(--secondary);
+}
+
+.nav-progress[data-phase="loading"] { animation: nav-grow 8s cubic-bezier(0.1, 0.7, 0.3, 1) 150ms forwards; }
+.nav-progress[data-phase="finished"] { width: 100%; opacity: 0; transition: opacity 300ms 100ms; }
+
+@keyframes nav-grow { from { width: 0; } to { width: 90%; } }

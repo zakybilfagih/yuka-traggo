@@ -1,0 +1,116 @@
+(* Tests of the core against Traggo v0.8.3: its schema (traggo-0.8.3-schema.sql
+   is `sqlite3 traggo.db .schema` of a database the real Traggo 0.8.3 made),
+   its bcrypt hashes, and its configuration. *)
+
+open Traggo_core
+open Caqti_request.Infix
+
+let run p = Lwt_main.run p
+let () = Mirage_crypto_rng_unix.use_default ()
+let read file = In_channel.with_open_bin file In_channel.input_all
+
+let temp_db () =
+  let path = Filename.temp_file "traggo-test" ".db" in
+  Sys.remove path;
+  path
+
+let q_schema =
+  (Caqti_type.unit ->* Caqti_type.string) "SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY rowid"
+
+let schema () =
+  run (Db.use (fun (module C : Caqti_lwt.CONNECTION) -> C.collect_list q_schema ()))
+  |> List.map (fun s -> s ^ ";")
+  |> String.concat "\n"
+
+let test_schema () =
+  run (Db.connect (temp_db ()));
+  Alcotest.(check string) "same as gorm's" (String.trim (read "traggo-0.8.3-schema.sql")) (schema ());
+  (* A second start on the same database changes nothing. *)
+  let before = schema () in
+  run (Lwt_list.iter_s (fun sql -> Db.use (fun (module C : Caqti_lwt.CONNECTION) -> C.exec ((Caqti_type.unit ->. Caqti_type.unit) sql) ())) Db.schema);
+  Alcotest.(check string) "idempotent" before (schema ())
+
+let test_default_user () =
+  run (Db.connect (temp_db ()));
+  Alcotest.(check bool) "created" true (run (Db.create_default_user ~name:"admin" ~pass:"secret" ~strength:4));
+  Alcotest.(check bool) "only once" false (run (Db.create_default_user ~name:"other" ~pass:"x" ~strength:4));
+  match run (Db.user_by_name "admin") with
+  | None -> Alcotest.fail "no admin"
+  | Some u ->
+      Alcotest.(check bool) "admin" true u.admin;
+      Alcotest.(check bool) "password" true (Password.compare ~hash:u.pass "secret");
+      Alcotest.(check bool) "wrong password" false (Password.compare ~hash:u.pass "admin")
+
+(* The pass of the default admin/admin user of the real Traggo 0.8.3. *)
+let traggo_hash = "$2a$10$uwite88UQ/8Ml557m/E.FOrMFFQBEYuWtMNg.J.P1sVsVRq.R1HIu"
+
+let test_password () =
+  Alcotest.(check bool) "Traggo's hash" true (Password.compare ~hash:traggo_hash "admin");
+  Alcotest.(check bool) "Traggo's hash, wrong password" false (Password.compare ~hash:traggo_hash "admim");
+  let h = Password.create ~strength:5 "pw" in
+  Alcotest.(check string) "Go's $2a$ and the cost" "$2a$05$" (String.sub h 0 7);
+  Alcotest.(check bool) "verifies" true (Password.compare ~hash:h "pw");
+  Alcotest.(check bool) "garbage hash" false (Password.compare ~hash:"nope" "pw")
+
+(* As the real Traggo 0.8.3 wrote created_at of a device: 2026-11-27 14:32:15.445167507 UTC. *)
+let test_sqltime () =
+  let t = Option.get (Sqltime.of_string "2026-11-27 14:32:15.445167507+00:00") in
+  Alcotest.(check (float 1e-6)) "Traggo's" 1795789935.445167507 t;
+  Alcotest.(check string) "written as go-sqlite3" "2026-11-27 14:32:15.445168+00:00" (Sqltime.to_string t);
+  Alcotest.(check string) "no fraction" "2026-11-27 14:32:15+00:00" (Sqltime.to_string 1795789935.);
+  Alcotest.(check string) "trailing zeros trimmed" "2026-11-27 14:32:15.5+00:00" (Sqltime.to_string 1795789935.5);
+  Alcotest.(check (option (float 1e-6))) "offset" (Some 1795789935.) (Sqltime.of_string "2026-11-27 16:32:15+02:00");
+  Alcotest.(check (option (float 1e-6))) "negative offset, T" (Some 1795789935.) (Sqltime.of_string "2026-11-27T09:02:15-05:30");
+  Alcotest.(check (option (float 1e-6))) "Z" (Some 1795789935.) (Sqltime.of_string "2026-11-27 14:32:15Z");
+  Alcotest.(check (option (float 1e-6))) "garbage" None (Sqltime.of_string "yesterday")
+
+let test_devices () =
+  run (Db.connect (temp_db ()));
+  let u = run (Db.create_user ~name:"u" ~pass:"" ~admin:false) in
+  let d = run (Db.create_device ~user_id:u.id ~name:"web ui" ~type_:Model.Long_expiry) in
+  Alcotest.(check int) "token length" 20 (String.length d.token);
+  Alcotest.(check bool) "token alphabet" true (String.for_all (fun c -> String.contains Db.chars c) d.token);
+  (match run (Db.device_by_token d.token) with
+  | Some d' ->
+      Alcotest.(check int) "found" d.id d'.id;
+      Alcotest.(check bool) "type" true (d'.type_ = Model.Long_expiry);
+      Alcotest.(check (float 1e-5)) "created_at" d.created_at d'.created_at
+  | None -> Alcotest.fail "not found");
+  run (Db.delete_device d.id);
+  Alcotest.(check bool) "deleted" true (run (Db.device_by_token d.token) = None)
+
+let test_dotenv () =
+  Alcotest.(check (list (pair string string)))
+    "parsed"
+    [ ("A", "1"); ("B", "two words"); ("C", "x"); ("D", "it's") ]
+    (Config.parse_dotenv "# comment\nA=1\n\nB=\"two words\"\nexport C=x # inline\nD='it's'\nnot a pair\n")
+
+let test_config () =
+  let file = Filename.temp_file "traggo" ".env" in
+  Out_channel.with_open_bin file (fun oc ->
+      output_string oc "TRAGGO_PORT=5555\nTRAGGO_PASS_STRENGTH=4\nTRAGGO_DEFAULT_USER_NAME=boss\n");
+  (* The environment wins over the file, as godotenv.Load. *)
+  Unix.putenv "TRAGGO_PASS_STRENGTH" "12";
+  match Config.get ~files:[ file ] () with
+  | Error e -> Alcotest.fail e
+  | Ok c ->
+      Alcotest.(check int) "port from the file" 5555 c.port;
+      Alcotest.(check int) "strength from the environment" 12 c.pass_strength;
+      Alcotest.(check string) "name" "boss" c.default_user_name;
+      Alcotest.(check string) "pass default" "admin" c.default_user_pass;
+      Alcotest.(check string) "connection default" "data/traggo.db" c.database_connection;
+      Unix.putenv "TRAGGO_DATABASE_DIALECT" "postgres";
+      Alcotest.(check bool) "postgres refused" true (Result.is_error (Config.get ~files:[] ()));
+      Unix.putenv "TRAGGO_DATABASE_DIALECT" "sqlite3";
+      Unix.putenv "TRAGGO_PORT" "asdasd";
+      Alcotest.(check bool) "bad port refused" true (Result.is_error (Config.get ~files:[] ()))
+
+let () =
+  Alcotest.run "core"
+    [
+      ("db", [ Alcotest.test_case "schema" `Quick test_schema; Alcotest.test_case "default user" `Quick test_default_user;
+          Alcotest.test_case "devices" `Quick test_devices ]);
+      ("sqltime", [ Alcotest.test_case "go-sqlite3" `Quick test_sqltime ]);
+      ("password", [ Alcotest.test_case "bcrypt" `Quick test_password ]);
+      ("config", [ Alcotest.test_case "dotenv" `Quick test_dotenv; Alcotest.test_case "env" `Quick test_config ]);
+    ]
