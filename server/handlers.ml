@@ -283,3 +283,160 @@ let register () =
             match input with
             | [ key; q ] -> Yuka_server.to_async (Db.suggest_values ~user_id:s.user.id ~key q)
             | _ -> Yuka.Async.return [])))
+
+(* Dashboards: dashboard/, dbrange/ and entry/ *)
+
+let dashboards_page = "/dashboards"
+let result_to req back = function Ok _ -> Ui.go req back | Error m -> alert_back req back m
+
+let dashboard_create req =
+  Ui.posted req (fun s fields ->
+      Ui.lwt (Lwt.map (fun _ -> redirect dashboards_page) (Db.create_dashboard ~user_id:s.user.id ~name:(Ui.field fields "name"))))
+
+let dashboard_update req ~id =
+  Ui.posted req (fun s fields ->
+      Ui.lwt (Lwt.map (result_to req dashboards_page) (Db.update_dashboard ~user_id:s.user.id ~id ~name:(Ui.field fields "name"))))
+
+let dashboard_delete req ~id =
+  Ui.posted req (fun s _ -> Ui.lwt (Lwt.map (result_to req dashboards_page) (Db.remove_dashboard ~user_id:s.user.id id)))
+
+(* The + of DateRanges.tsx: an editable "new range" of this week. *)
+let range_create req ~id =
+  Ui.posted req (fun s fields ->
+      let back = back_of fields in
+      Ui.lwt
+        (Lwt.map (result_to req back)
+           (Db.add_range ~user_id:s.user.id ~dashboard_id:id
+              { Model.Dash.id = 0; name = "new range"; editable = true; from = "now/w"; to_ = "now/w" })))
+
+(* The range of the user's dashboards with this id. *)
+let own_range (s : Ui.session) id =
+  Lwt.map
+    (List.find_map (fun (d : Model.Dash.dashboard) -> List.find_opt (fun (r : Model.Dash.named_range) -> r.id = id) d.ranges))
+    (Db.dashboards s.user.id)
+
+let with_range req s ~back id k =
+  Ui.lwt
+    (Lwt.bind (own_range s id) (function
+      | None -> Lwt.return (alert_back req back "dashboard range does not exist")
+      | Some r -> Lwt.map (result_to req back) (k r)))
+
+(* A change of its name or bounds, saved as it is typed. *)
+let range_update req ~id =
+  Ui.posted req (fun s fields ->
+      let back = back_of fields in
+      with_range req s ~back id (fun r ->
+          let f k d = match List.assoc_opt k fields with Some v -> v | None -> d in
+          Db.update_range ~user_id:s.user.id { r with name = f "name" r.name; from = f "from" r.from; to_ = f "to" r.to_ }))
+
+(* make static / make editable *)
+let range_toggle req ~id =
+  Ui.posted req (fun s fields ->
+      let back = back_of fields in
+      with_range req s ~back id (fun r -> Db.update_range ~user_id:s.user.id { r with editable = not r.editable }))
+
+let range_delete req ~id =
+  Ui.posted req (fun s fields ->
+      let back = back_of fields in
+      Ui.lwt (Lwt.map (result_to req back) (Db.remove_range ~user_id:s.user.id id)))
+
+(* The fields of the entry form: tags are keys, exclude and include
+   key:value pairs, each separated by spaces or commas. *)
+let words str = String.split_on_char ' ' (String.map (fun c -> if c = ',' then ' ' else c) str) |> List.filter (( <> ) "")
+
+let entry_of_fields ~id fields : (Model.Dash.entry, string) result =
+  let f = Ui.field fields in
+  let pairs name =
+    List.fold_right
+      (fun w acc ->
+        match (acc, String.index_opt w ':') with
+        | Error _, _ -> acc
+        | Ok l, Some i when i > 0 && i < String.length w - 1 -> Ok ((String.sub w 0 i, String.sub w (i + 1) (String.length w - i - 1)) :: l)
+        | Ok _, _ -> Error (Printf.sprintf "%s tags: '%s' must be key:value" name w))
+      (words (f name)) (Ok [])
+  in
+  let int k d = Option.value (int_of_string_opt (f k)) ~default:d in
+  let pos p (d : Model.Dash.pos) = { Model.Dash.x = int (p ^ "x") d.x; y = int (p ^ "y") d.y; w = int (p ^ "w") d.w; h = int (p ^ "h") d.h } in
+  match (pairs "exclude", pairs "include") with
+  | Error m, _ | _, Error m -> Error m
+  | Ok exclude, Ok include_ -> (
+      let range =
+        if f "range" = "global" then Option.map (fun r -> Model.Dash.Range_id r) (int_of_string_opt (f "range_id"))
+        else Some (Model.Dash.Range (String.trim (f "from"), String.trim (f "to")))
+      in
+      match range with
+      | None -> Error "select a date range"
+      | Some range when String.trim (f "title") = "" -> ignore range; Error "title is required"
+      | Some range ->
+          Ok
+            {
+              Model.Dash.id;
+              title = f "title";
+              total = f "total" = "on";
+              chart = Option.value (Model.Dash.chart_of_string (f "type")) ~default:Model.Dash.Pie_chart;
+              keys = List.map String.lowercase_ascii (words (f "tags"));
+              interval = Option.value (Timemath.interval_of_string (f "interval")) ~default:Timemath.Single;
+              range;
+              exclude;
+              include_;
+              desktop = pos "d" { x = 0; y = 0; w = 6; h = 6 };
+              mobile = pos "m" { x = 0; y = 0; w = 1; h = 2 };
+            })
+
+(* A refused form goes back to itself with its fields. *)
+let entry_refused req ~form fields m =
+  let draft = Uri.encoded_of_query (List.filter_map (fun (k, v) -> if k = "back" then None else Some (k, [ v ])) fields) in
+  Ui.go req (App_shared.Query.with_query form [ ("alert", m); ("draft", draft) ])
+
+let mobile_query back = if String.length back > 0 && Option.is_some (Uri.get_query_param (Uri.of_string back) "mobile") then "?mobile=true" else ""
+
+let entry_create req ~id =
+  Ui.posted req (fun s fields ->
+      let back = back_of fields in
+      let form = Printf.sprintf "/dashboard/%d/entries/new%s" id (mobile_query back) in
+      match entry_of_fields ~id:0 fields with
+      | Error m -> entry_refused req ~form fields m
+      | Ok e ->
+          Ui.lwt
+            (Lwt.map
+               (function Ok _ -> Ui.go req back | Error m -> entry_refused req ~form fields m)
+               (Db.add_entry ~user_id:s.user.id ~dashboard_id:id e)))
+
+let entry_update req ~id =
+  Ui.posted req (fun s fields ->
+      let back = back_of fields in
+      Ui.lwt
+        (Lwt.bind (Db.dashboards s.user.id) (fun ds ->
+             match List.find_opt (fun (d : Model.Dash.dashboard) -> List.exists (fun (e : Model.Dash.entry) -> e.id = id) d.entries) ds with
+             | None -> Lwt.return (alert_back req back "entry does not exist")
+             | Some d -> (
+                 let form = Printf.sprintf "/dashboard/%d/entries/%d%s" d.id id (mobile_query back) in
+                 match entry_of_fields ~id fields with
+                 | Error m -> Lwt.return (entry_refused req ~form fields m)
+                 | Ok e ->
+                     Lwt.map
+                       (function Ok _ -> Ui.go req back | Error m -> entry_refused req ~form fields m)
+                       (Db.update_entry ~user_id:s.user.id e)))))
+
+let entry_delete req ~id =
+  Ui.posted req (fun s fields ->
+      let back = back_of fields in
+      Ui.lwt (Lwt.map (result_to req back) (Db.remove_entry ~user_id:s.user.id id)))
+
+(* DashboardPage.tsx's UpdatePos: the drag or resize of an entry in the
+   desktop or mobile view (client/main.ml). *)
+let entry_pos req ~id =
+  Ui.posted req (fun s fields ->
+      let back = back_of fields in
+      Ui.lwt
+        (Lwt.bind (Db.dashboards s.user.id) (fun ds ->
+             match List.find_map (fun (d : Model.Dash.dashboard) -> List.find_opt (fun (e : Model.Dash.entry) -> e.id = id) d.entries) ds with
+             | None -> Lwt.return (alert_back req back "entry does not exist")
+             | Some e ->
+                 let int k d = Option.value (int_of_string_opt (Ui.field fields k)) ~default:d in
+                 let mobile = Ui.field fields "view" = "mobile" in
+                 let old = if mobile then e.mobile else e.desktop in
+                 let p = { Model.Dash.x = max 0 (int "x" old.x); y = max 0 (int "y" old.y); w = int "w" old.w; h = int "h" old.h } in
+                 let p = Model.Dash.enhance_pos ~mobile p in
+                 let e = if mobile then { e with mobile = p } else { e with desktop = p } in
+                 Lwt.map (result_to req back) (Db.update_entry ~user_id:s.user.id e))))

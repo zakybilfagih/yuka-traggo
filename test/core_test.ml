@@ -160,6 +160,82 @@ let test_locale () =
        [ -719468; -1; 0; 59; 11016; 20419; 2932896 ]);
   Alcotest.(check (list string)) "unknown locales" [ "American24h"; "American" ] (List.map (fun s -> to_string (of_string s)) [ "English24h"; "Klingon" ])
 
+(* time/parse_test.go's TestParseRange and TestStuff, one for one (Monday
+   first, Sunday last), and interval_test.go. *)
+let test_parse_range () =
+  let open Traggo_core.Timemath in
+  let t s = Option.get (parse_rfc3339 s) in
+  List.iter
+    (fun (now, from, to_, interval, expected) ->
+      let name = Printf.sprintf "now=%s;%s_to_%s;%s" now from to_ (interval_to_string interval) in
+      match parse_range ~now:(t now) ~from ~to_ interval ~start_of:1 ~end_of:0 with
+      | Error e -> Alcotest.fail (name ^ ": " ^ e)
+      | Ok r -> Alcotest.(check (list (pair string string))) name expected (List.map (fun (a, b) -> (to_rfc3339 a, to_rfc3339 b)) r))
+    [
+("2019-05-13T15:55:23Z", "now-1d", "now", Single, [ ("2019-05-12T15:55:23Z", "2019-05-13T15:55:23Z") ]);
+("2019-05-13T15:55:23Z", "now-1d", "2019-05-13T18:52:23Z", Single, [ ("2019-05-12T15:55:23Z", "2019-05-13T18:52:23Z") ]);
+("2019-05-13T15:55:23Z", "now-1w", "now", Single, [ ("2019-05-06T15:55:23Z", "2019-05-13T15:55:23Z") ]);
+("2019-05-13T15:55:23Z", "now-10d", "now", Single, [ ("2019-05-03T15:55:23Z", "2019-05-13T15:55:23Z") ]);
+("2019-05-13T15:55:23Z", "now-1M", "now", Single, [ ("2019-04-13T15:55:23Z", "2019-05-13T15:55:23Z") ]);
+("2019-05-13T15:55:23Z", "now-1y", "now", Single, [ ("2018-05-13T15:55:23Z", "2019-05-13T15:55:23Z") ]);
+("2019-05-13T15:55:23Z", "now-5s-3m-5h-2d-2w-3M-1y", "now", Single, [ ("2018-01-27T10:52:18Z", "2019-05-13T15:55:23Z") ]);
+("2019-05-13T15:55:23Z", "now/s", "now", Single, [ ("2019-05-13T15:55:23Z", "2019-05-13T15:55:23Z") ]);
+("2019-05-13T15:55:23Z", "now/m", "now", Single, [ ("2019-05-13T15:55:00Z", "2019-05-13T15:55:23Z") ]);
+("2019-05-13T15:55:23Z", "now/h", "now", Single, [ ("2019-05-13T15:00:00Z", "2019-05-13T15:55:23Z") ]);
+("2019-05-13T15:55:23Z", "now/d", "now", Single, [ ("2019-05-13T00:00:00Z", "2019-05-13T15:55:23Z") ]);
+("2019-05-15T15:55:23Z", "now/w", "now", Single, [ ("2019-05-13T00:00:00Z", "2019-05-15T15:55:23Z") ]);
+("2019-05-15T15:55:23Z", "now/M", "now", Single, [ ("2019-05-01T00:00:00Z", "2019-05-15T15:55:23Z") ]);
+("2019-05-15T15:55:23Z", "now/y", "now", Single, [ ("2019-01-01T00:00:00Z", "2019-05-15T15:55:23Z") ]);
+("2019-05-13T15:55:23Z", "now", "now/s", Single, [ ("2019-05-13T15:55:23Z", "2019-05-13T15:55:23.999999999Z") ]);
+("2019-05-13T15:55:23Z", "now", "now/m", Single, [ ("2019-05-13T15:55:23Z", "2019-05-13T15:55:59.999999999Z") ]);
+("2019-05-13T15:55:23Z", "now", "now/h", Single, [ ("2019-05-13T15:55:23Z", "2019-05-13T15:59:59.999999999Z") ]);
+("2019-05-13T15:55:23Z", "now", "now/d", Single, [ ("2019-05-13T15:55:23Z", "2019-05-13T23:59:59.999999999Z") ]);
+("2019-05-13T15:55:23Z", "now", "now/d", Single, [ ("2019-05-13T15:55:23Z", "2019-05-13T23:59:59.999999999Z") ]);
+("2019-05-15T15:55:23Z", "now", "now/w", Single, [ ("2019-05-15T15:55:23Z", "2019-05-19T23:59:59.999999999Z") ]);
+("2019-05-15T15:55:23Z", "now", "now/M", Single, [ ("2019-05-15T15:55:23Z", "2019-05-31T23:59:59.999999999Z") ]);
+("2019-05-15T15:55:23Z", "now", "now/y", Single, [ ("2019-05-15T15:55:23Z", "2019-12-31T23:59:59.999999999Z") ]);
+("2019-05-15T15:55:23Z", "now-1y/y", "now-1y/y", Single, [ ("2018-01-01T00:00:00Z", "2018-12-31T23:59:59.999999999Z") ]);
+("2019-05-15T15:55:23Z", "now-1w/w", "now-1w/w", Single, [ ("2019-05-06T00:00:00Z", "2019-05-12T23:59:59.999999999Z") ]);
+("2019-05-15T15:55:23Z", "now-1w/w", "now-1w/w-2d", Single, [ ("2019-05-06T00:00:00Z", "2019-05-10T23:59:59.999999999Z") ]);
+("2019-05-15T15:55:23Z", "now-1w/w+5d", "now-1w/w", Single, [ ("2019-05-11T00:00:00Z", "2019-05-12T23:59:59.999999999Z") ]);
+("2019-05-13T15:55:23Z", "now-1d", "now", Yearly, [ ("2019-05-12T15:55:23Z", "2019-05-13T15:55:23Z") ]);
+("2019-05-13T15:55:23Z", "now-1d", "now", Monthly, [ ("2019-05-12T15:55:23Z", "2019-05-13T15:55:23Z") ]);
+("2019-05-13T15:55:23Z", "now-1d", "now", Weekly, [ ("2019-05-12T15:55:23Z", "2019-05-13T15:55:23Z") ]);
+("2019-05-13T15:55:23Z", "now-5h/h", "now/h", Hourly,
+  [ ("2019-05-13T10:00:00Z", "2019-05-13T10:59:59Z"); ("2019-05-13T11:00:00Z", "2019-05-13T11:59:59Z");
+    ("2019-05-13T12:00:00Z", "2019-05-13T12:59:59Z"); ("2019-05-13T13:00:00Z", "2019-05-13T13:59:59Z");
+    ("2019-05-13T14:00:00Z", "2019-05-13T14:59:59Z"); ("2019-05-13T15:00:00Z", "2019-05-13T15:59:59Z") ]);
+("2019-05-13T15:55:23Z", "now-5d/d", "now/d", Daily,
+  [ ("2019-05-08T00:00:00Z", "2019-05-08T23:59:59Z"); ("2019-05-09T00:00:00Z", "2019-05-09T23:59:59Z");
+    ("2019-05-10T00:00:00Z", "2019-05-10T23:59:59Z"); ("2019-05-11T00:00:00Z", "2019-05-11T23:59:59Z");
+    ("2019-05-12T00:00:00Z", "2019-05-12T23:59:59Z"); ("2019-05-13T00:00:00Z", "2019-05-13T23:59:59Z") ]);
+("2019-02-13T15:55:23Z", "now-5M/M", "now/M", Monthly,
+  [ ("2018-09-01T00:00:00Z", "2018-09-30T23:59:59Z"); ("2018-10-01T00:00:00Z", "2018-10-31T23:59:59Z");
+    ("2018-11-01T00:00:00Z", "2018-11-30T23:59:59Z"); ("2018-12-01T00:00:00Z", "2018-12-31T23:59:59Z");
+    ("2019-01-01T00:00:00Z", "2019-01-31T23:59:59Z"); ("2019-02-01T00:00:00Z", "2019-02-28T23:59:59Z") ]);
+    ];
+  let now = t "2019-05-13T15:55:23Z" in
+  Alcotest.(check bool) "invalid" true (Result.is_error (validate ~now "invalid"));
+  Alcotest.(check bool) "now-1d" true (Result.is_ok (validate ~now "now-1d"));
+  Alcotest.(check bool) "invalid range" true (Result.is_error (parse_range ~now ~from:"invalid" ~to_:"invalid" Daily ~start_of:1 ~end_of:0));
+  Alcotest.(check bool) "invalid to" true (Result.is_error (parse_range ~now ~from:"now-1d" ~to_:"invalid" Daily ~start_of:1 ~end_of:0));
+  List.iter (fun i -> Alcotest.(check bool) "interval" true (interval_of_string (interval_to_string i) = Some i)) intervals;
+  Alcotest.(check bool) "meh" true (interval_of_string "meh" = None);
+  (* go-timemath's messages, which the forms show. *)
+  let err v = match parse_time ~now v ~start_of:true ~weekday:1 with Error e -> e | Ok _ -> "ok" in
+  Alcotest.(check (list string)) "messages"
+    [ "'now' must be at the start"; "value must be a valid rfc3339 date or start with 'now'"; "expected operation / + - at index 3 but was 'x'";
+      "expected number at index 4 but was d"; "expected unit y M w d h m s at index 5 but was 'x'";
+      "expected number at the end but got nothing"; "expected unit at the end but got nothing"; "ok" ]
+    (List.map err [ "x now"; "yesterday"; "nowx"; "now-d"; "now-1x"; "now-"; "now/"; "now-12d" ]);
+  (* An RFC 3339 bound keeps its zone: Go compares instants, Stats binds the wall clock. *)
+  let r = parse_range ~now ~from:"2019-05-13T10:00:00+07:00" ~to_:"2019-05-13T12:00:00+07:00" Hourly ~start_of:1 ~end_of:0 in
+  Alcotest.(check (list string)) "zoned" [ "2019-05-13 10:00:00+00:00"; "2019-05-13 11:00:00+00:00" ]
+    (List.map (fun (a, _) -> to_sql a) (Result.get_ok r));
+  Alcotest.(check string) "to_sql nanos" "2019-05-13 23:59:59.999999999+00:00" (to_sql (end_of Day now ~weekday:0));
+  Alcotest.(check string) "january 31 plus a month" "2019-03-03T00:00:00Z" (to_rfc3339 (add Month (t "2019-01-31T00:00:00Z") 1));
+  Alcotest.(check bool) "no 30 february" true (parse_rfc3339 "2019-02-30T00:00:00Z" = None)
+
 let test_relative_time () =
   let ago s = App_shared.Locale.from_now American ~now:1e9 (1e9 -. s) in
   List.iter
@@ -421,6 +497,162 @@ let test_config () =
       Unix.putenv "TRAGGO_PORT" "asdasd";
       Alcotest.(check bool) "bad port refused" true (Result.is_error (Config.get ~files:[] ()))
 
+(* statistics/summary_test.go, one for one. *)
+let test_stats () =
+  let open Traggo_core in
+  let t s = Option.get (Timemath.parse_rfc3339 s) in
+  let big =
+    [ ("2019-06-11T10:00:00Z", 10, [ ("proj", "gotify"); ("type", "review"); ("issue", "13") ]);
+      ("2019-06-11T10:01:00Z", 60, [ ("proj", "gotify"); ("type", "review"); ("issue", "12") ]);
+      ("2019-06-11T10:02:00Z", 7, [ ("proj", "gotify"); ("type", "review"); ("issue", "13") ]);
+      ("2019-06-11T10:03:00Z", 14, [ ("proj", "gotify"); ("type", "work"); ("issue", "15") ]);
+      ("2019-06-11T10:04:00Z", 16, [ ("proj", "gotify"); ("type", "work"); ("issue", "14") ]);
+      ("2019-06-11T10:05:00Z", 33, [ ("proj", "gotify"); ("type", "support"); ("issue", "10") ]);
+      ("2019-06-11T10:05:00Z", 12, [ ("proj", "gotify"); ("type", "support"); ("issue", "13") ]);
+      ("2019-06-11T10:06:00Z", 90, [ ("type", "break") ]);
+      ("2019-06-11T10:08:00Z", 32, [ ("proj", "traggo"); ("type", "work"); ("issue", "10") ]);
+      ("2019-06-11T10:09:00Z", 21, [ ("proj", "traggo"); ("type", "work"); ("issue", "15") ]);
+      ("2019-06-11T10:10:00Z", 18, [ ("proj", "traggo"); ("type", "work"); ("issue", "12") ]);
+      ("2019-06-11T10:11:00Z", 56, [ ("proj", "traggo"); ("type", "review"); ("issue", "11") ]);
+      ("2019-06-11T10:12:00Z", 44, [ ("type", "break") ]) ]
+  in
+  (* multiple 3 has 33 seconds for the traggo issue 10 span; 4 to 6 have 32. *)
+  let big3 = List.mapi (fun i (s, d, tags) -> if i = 8 then (s, 33, tags) else (s, d, tags)) big in
+  let one = [ ("2019-06-11T10:00:00Z", 10, [ ("type", "review") ]) ] in
+  let two = [ ("2019-06-11T10:00:00Z", 10, [ ("type", "review"); ("issue", "13") ]) ] in
+  let r a b = (a, b) in
+  let quarter = [ r "2019-06-11T10:00:00Z" "2019-06-11T10:15:00Z" ] in
+  let cases =
+    [ ("simple", one, [ "type" ], [], [], [ r "2019-06-11T10:00:00Z" "2019-06-11T10:00:10Z" ], [ [ ("type", "review", 10) ] ]);
+      ("boundaries 1", one, [ "type" ], [], [], [ r "2019-06-11T10:00:00Z" "2019-06-11T10:00:05Z" ], [ [ ("type", "review", 5) ] ]);
+      ("boundaries 2", one, [ "type" ], [], [], [ r "2019-06-11T10:00:05Z" "2019-06-11T10:00:10Z" ], [ [ ("type", "review", 5) ] ]);
+      ("boundaries 3", one, [ "type" ], [], [], [ r "2019-06-11T10:00:04Z" "2019-06-11T10:00:06Z" ], [ [ ("type", "review", 2) ] ]);
+      ("exclude 1", two, [ "type" ], [], [ ("issue", "13") ], [ r "2019-06-11T10:00:04Z" "2019-06-11T10:00:06Z" ], [ [] ]);
+      ( "empty range", two, [ "type" ], [], [],
+        [ r "2019-06-11T10:00:04Z" "2019-06-11T10:00:06Z"; r "2019-06-12T10:00:04Z" "2019-06-12T10:00:06Z" ],
+        [ [ ("type", "review", 2) ]; [ ("type", "review", 0) ] ] );
+      ("include 1", two, [ "type" ], [ ("issue", "13") ], [], [ r "2019-06-11T10:00:00Z" "2019-06-11T10:00:10Z" ], [ [ ("type", "review", 10) ] ]);
+      ( "multiple 1",
+        [ ("2019-06-11T10:00:00Z", 10, [ ("type", "review"); ("issue", "13") ]); ("2019-06-11T10:01:00Z", 10, [ ("type", "review"); ("issue", "14") ]) ],
+        [ "type" ], [], [], [ r "2019-06-11T10:00:00Z" "2019-06-11T10:02:00Z" ], [ [ ("type", "review", 20) ] ] );
+      ( "multiple 2",
+        [ ("2019-06-11T10:00:00Z", 10, [ ("type", "review"); ("issue", "13") ]); ("2019-06-11T10:01:00Z", 10, [ ("type", "review"); ("issue", "14") ]) ],
+        [ "type" ], [], [ ("issue", "14") ], [ r "2019-06-11T10:00:00Z" "2019-06-11T10:02:00Z" ], [ [ ("type", "review", 10) ] ] );
+      ( "fill empty range", one, [ "type" ], [], [],
+        [ r "2019-06-10T09:58:00Z" "2019-06-10T09:59:59Z"; r "2019-06-10T10:00:00Z" "2019-06-11T10:02:00Z" ],
+        [ [ ("type", "review", 0) ]; [ ("type", "review", 10) ] ] );
+      ( "multiple 3", big3, [ "type" ], [], [], quarter,
+        [ [ ("type", "break", 134); ("type", "review", 133); ("type", "support", 45); ("type", "work", 102) ] ] );
+      ( "multiple 4", big, [ "type"; "issue" ], [], [], quarter,
+        [ [ ("issue", "10", 65); ("issue", "11", 56); ("issue", "12", 78); ("issue", "13", 29); ("issue", "14", 16); ("issue", "15", 35);
+            ("type", "break", 134); ("type", "review", 133); ("type", "support", 45); ("type", "work", 101) ] ] );
+      ( "multiple 5", big, [ "type" ], [ ("issue", "13"); ("issue", "12") ], [], quarter,
+        [ [ ("type", "review", 77); ("type", "support", 12); ("type", "work", 18) ] ] );
+      ( "multiple 6", big, [ "type" ], [], [ ("issue", "10"); ("issue", "11"); ("issue", "14"); ("issue", "15") ], quarter,
+        [ [ ("type", "break", 134); ("type", "review", 77); ("type", "support", 12); ("type", "work", 18) ] ] ) ]
+  in
+  List.iter
+    (fun (name, spans, keys, include_, exclude, ranges, expected) ->
+      run (Db.connect (temp_db ()));
+      let u = run (Db.create_user ~name:"stats" ~pass:"" ~admin:false) in
+      List.iteri
+        (fun i (start, secs, tags) ->
+          let a = t start in
+          let b = Timemath.add Timemath.Second a secs in
+          exec
+            (Printf.sprintf "INSERT INTO time_spans (id, start_utc, end_utc, start_user_time, end_user_time, offset_utc, user_id, note) VALUES (%d, '%s', '%s', '%s', '%s', 0, %d, '')"
+               (i + 1) (Timemath.to_sql a) (Timemath.to_sql b) (Timemath.to_sql a) (Timemath.to_sql b) u.id);
+          List.iter (fun (k, v) -> exec (Printf.sprintf "INSERT INTO time_span_tags VALUES (%d, '%s', '%s')" (i + 1) k v)) tags)
+        spans;
+      let ranges = List.map (fun (a, b) -> (t a, t b)) ranges in
+      match run (Db.stats ~user_id:u.id ~ranges ~keys ~include_ ~exclude) with
+      | Error e -> Alcotest.fail (name ^ ": " ^ e)
+      | Ok got ->
+          Alcotest.(check (list (pair string string))) (name ^ " ranges")
+            (List.map (fun (a, b) -> (Timemath.to_rfc3339 a, Timemath.to_rfc3339 b)) ranges)
+            (List.map (fun (a, b, _) -> (Timemath.to_rfc3339 a, Timemath.to_rfc3339 b)) got);
+          Alcotest.(check (list (list (triple string string int)))) name expected
+            (List.map (fun (_, _, l) -> List.map (fun (s : Db.stat) -> (s.key, s.value, int_of_float s.seconds)) l) got))
+    cases;
+  match run (Db.stats ~user_id:1 ~ranges:[ (t "2019-06-11T10:00:00Z", t "2019-06-11T09:00:00Z") ] ~keys:[ "type" ] ~include_:[] ~exclude:[]) with
+  | Error e -> Alcotest.(check string) "fails" "range start must be before range end" e
+  | Ok _ -> Alcotest.fail "start after end accepted"
+
+(* dashboard_test.go, dbrange/ranges_test.go and entry/entries_test.go: the
+   ownership checks, validations and messages. *)
+let test_dashboards () =
+  let open Traggo_core in
+  let open Model.Dash in
+  run (Db.connect (temp_db ()));
+  let u1 = (run (Db.create_user ~name:"d1" ~pass:"" ~admin:false)).id in
+  let u2 = (run (Db.create_user ~name:"d2" ~pass:"" ~admin:false)).id in
+  let err name expected r = match r with Error e -> Alcotest.(check string) name expected e | Ok _ -> Alcotest.fail (name ^ ": accepted") in
+  let ok = function Ok x -> x | Error e -> Alcotest.fail e in
+  Alcotest.(check int) "none" 0 (List.length (run (Db.dashboards u1)));
+  let d = run (Db.create_dashboard ~user_id:u1 ~name:"cool dashboard") in
+  Alcotest.(check (list string)) "created" [ "cool dashboard" ] (List.map (fun (x : dashboard) -> x.name) (run (Db.dashboards u1)));
+  Alcotest.(check int) "not the other user's" 0 (List.length (run (Db.dashboards u2)));
+  err "update other" "dashboard does not exist" (run (Db.update_dashboard ~user_id:u2 ~id:d ~name:"kek"));
+  err "update missing" "dashboard does not exist" (run (Db.update_dashboard ~user_id:u1 ~id:55 ~name:"kek"));
+  ok (run (Db.update_dashboard ~user_id:u1 ~id:d ~name:"kek"));
+  Alcotest.(check (list string)) "renamed" [ "kek" ] (List.map (fun (x : dashboard) -> x.name) (run (Db.dashboards u1)));
+  (* ranges *)
+  let rng ?(id = 0) ?(editable = false) from to_ = { id; name = "new range"; editable; from; to_ } in
+  err "range from" "range from (now-1) invalid: expected unit at the end but got nothing" (run (Db.add_range ~user_id:u1 ~dashboard_id:d (rng "now-1" "now")));
+  err "range to" "range to (now-2) invalid: expected unit at the end but got nothing" (run (Db.add_range ~user_id:u1 ~dashboard_id:d (rng "now" "now-2")));
+  err "range other" "dashboard does not exist" (run (Db.add_range ~user_id:u2 ~dashboard_id:d (rng "now-1d" "now")));
+  let r = ok (run (Db.add_range ~user_id:u1 ~dashboard_id:d (rng "now-1d" "now-2d"))) in
+  err "update range other" "dashboard does not exist" (run (Db.update_range ~user_id:u2 (rng ~id:r "now-1d" "now")));
+  err "update range missing" "dashboard range does not exist" (run (Db.update_range ~user_id:u1 (rng ~id:99 "now-1d" "now")));
+  ok (run (Db.update_range ~user_id:u1 (rng ~id:r ~editable:true "now/w" "now/w")));
+  (* entries *)
+  let pos = { w = 2; h = 1; x = 1; y = 3 } and zero = { w = 0; h = 0; x = 0; y = 0 } in
+  let e ?(id = 0) ?(keys = [ "abc" ]) ?(range = Range ("now-2d", "now-5d")) ?(exclude = []) ?(include_ = []) title =
+    { id; title; total = false; chart = Bar_chart; keys; interval = Timemath.Daily; range; exclude; include_; mobile = zero; desktop = pos }
+  in
+  err "entry missing dashboard" "dashboard does not exist" (run (Db.add_entry ~user_id:u1 ~dashboard_id:5 (e "test")));
+  err "entry missing range" "dashboard range does not exist" (run (Db.add_entry ~user_id:u1 ~dashboard_id:d (e ~range:(Range_id 55) "test")));
+  err "entry other" "dashboard does not exist" (run (Db.add_entry ~user_id:u2 ~dashboard_id:d (e "test")));
+  err "entry to" "range to (now-2) invalid: expected unit at the end but got nothing" (run (Db.add_entry ~user_id:u1 ~dashboard_id:d (e ~range:(Range ("now-2d", "now-2")) "test")));
+  err "entry from" "range from (now-2) invalid: expected unit at the end but got nothing" (run (Db.add_entry ~user_id:u1 ~dashboard_id:d (e ~range:(Range ("now-2", "now-2d")) "test")));
+  err "no tags" "at least one tag is required" (run (Db.add_entry ~user_id:u1 ~dashboard_id:d (e ~keys:[] "test")));
+  err "duplicate" "exclude tags: tag 'a:b' is present multiple times" (run (Db.add_entry ~user_id:u1 ~dashboard_id:d (e ~exclude:[ ("a", "b"); ("a", "b") ] "test")));
+  err "both" "tag 'a:b' is present in both exclude tags and include tags" (run (Db.add_entry ~user_id:u1 ~dashboard_id:d (e ~exclude:[ ("a", "b") ] ~include_:[ ("a", "b") ] "test")));
+  let e1 = ok (run (Db.add_entry ~user_id:u1 ~dashboard_id:d (e ~exclude:[ ("x", "1") ] ~include_:[ ("y", "2") ] "test"))) in
+  let _ = ok (run (Db.add_entry ~user_id:u1 ~dashboard_id:d (e ~range:(Range_id r) "other"))) in
+  err "range used" "range is used in entries: other" (run (Db.remove_range ~user_id:u1 r));
+  let got = Option.get (run (Db.dashboard ~user_id:u1 d)) in
+  (match got.entries with
+  | [ a; b ] ->
+      Alcotest.(check bool) "desktop enhanced" true (a.desktop = { w = 2; h = 3; x = 1; y = 3 });
+      Alcotest.(check bool) "mobile enhanced" true (a.mobile = { w = 1; h = 2; x = 0; y = 0 });
+      Alcotest.(check bool) "filters" true (a.exclude = [ ("x", "1") ] && a.include_ = [ ("y", "2") ]);
+      Alcotest.(check bool) "own range" true (a.range = Range ("now-2d", "now-5d"));
+      Alcotest.(check bool) "named range" true (b.range = Range_id r)
+  | _ -> Alcotest.fail "two entries");
+  Alcotest.(check bool) "range editable" true ((List.hd got.ranges).editable);
+  err "update entry other" "dashboard does not exist" (run (Db.update_entry ~user_id:u2 (e ~id:e1 "x")));
+  err "update entry missing" "entry does not exist" (run (Db.update_entry ~user_id:u1 (e ~id:3 "x")));
+  err "update entry from" "range from (now-2) invalid: expected unit at the end but got nothing" (run (Db.update_entry ~user_id:u1 (e ~id:e1 ~range:(Range ("now-2", "now-5d")) "x")));
+  ok (run (Db.update_entry ~user_id:u1 { (e ~id:e1 ~keys:[ "kek" ] ~range:(Range ("now-2d", "now-12d")) "cool title") with chart = Pie_chart }));
+  let a = List.hd (Option.get (run (Db.dashboard ~user_id:u1 d))).entries in
+  Alcotest.(check bool) "updated" true (a.title = "cool title" && a.keys = [ "kek" ] && a.chart = Pie_chart && a.exclude = [] && a.include_ = []);
+  (* gorm's JSON of a position. *)
+  let q = (Caqti_type.int ->! Caqti_type.string) "SELECT desktop_position FROM dashboard_entries WHERE id = ?" in
+  Alcotest.(check string) "position json" {|{"Version":"v1","w":2,"h":1,"x":1,"y":3}|}
+    (run (Db.use (fun (module C : Caqti_lwt.CONNECTION) -> C.find q e1)));
+  err "remove entry other" "dashboard does not exist" (run (Db.remove_entry ~user_id:u2 e1));
+  ok (run (Db.remove_entry ~user_id:u1 e1));
+  (* dashboard_test.go's TestDeleteDashboard: the other user's stays. *)
+  let d2 = run (Db.create_dashboard ~user_id:u2 ~name:"test") in
+  let _ = ok (run (Db.add_range ~user_id:u2 ~dashboard_id:d2 (rng "now-1d" "now"))) in
+  let _ = ok (run (Db.add_entry ~user_id:u2 ~dashboard_id:d2 (e "e"))) in
+  err "remove other" "dashboard does not exist" (run (Db.remove_dashboard ~user_id:u2 d));
+  ok (run (Db.remove_dashboard ~user_id:u1 d));
+  Alcotest.(check int) "removed" 0 (List.length (run (Db.dashboards u1)));
+  let count t = run (Db.use (fun (module C : Caqti_lwt.CONNECTION) -> C.find ((Caqti_type.unit ->! Caqti_type.int) ("SELECT COUNT(*) FROM " ^ t)) ())) in
+  Alcotest.(check (list int)) "cascade" [ 1; 1; 1; 0 ] (List.map count [ "dashboards"; "dashboard_ranges"; "dashboard_entries"; "dashboard_tag_filters" ])
+
 let () =
   Alcotest.run "core"
     [
@@ -431,6 +663,9 @@ let () =
           Alcotest.test_case "tags" `Quick test_tags;
           Alcotest.test_case "time spans" `Quick test_spans;
           Alcotest.test_case "settings" `Quick test_settings ]);
+      ("time", [ Alcotest.test_case "parse range" `Quick test_parse_range ]);
+      ("statistics", [ Alcotest.test_case "stats" `Quick test_stats ]);
+      ("dashboards", [ Alcotest.test_case "crud" `Quick test_dashboards ]);
       ("locale", [ Alcotest.test_case "moment formats and input" `Quick test_locale ]);
       ("time span text", [ Alcotest.test_case "tags, durations, headings" `Quick test_timespan_text ]);
       ("color", [ Alcotest.test_case "chip, picker and events" `Quick test_color ]);

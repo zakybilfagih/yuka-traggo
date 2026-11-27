@@ -177,7 +177,7 @@ and its pages checked in a browser against the reference.
    dial), close to Material UI pickers but not a copy; without JS it is the
    native input. Redirect query values are now percent-encoded, fixing
    `?back=` values that contain `&`.
-8. [ ] **Dashboards and statistics**: the ported `time`, `statistics`, and
+8. [x] **Dashboards and statistics**: the ported `time`, `statistics`, and
    `dashboard` logic and tests, dashboards and ranges CRUD, entries with tag
    filters, the SVG charts and tables, the grid layout and edit mode.
 9. [ ] **Deploy**: the Railway image and volume, README.

@@ -16,7 +16,7 @@ let alert_view = function
 let shell ~(session : Ui.session) ~children () =
   <div class_=(theme_class session.settings.theme)>
     <Yuka.Client start=`Idle><Nav_progress /></Yuka.Client>
-    <Yuka.Client><Drawer admin=session.user.admin dashboards=[] version /></Yuka.Client>
+    <Yuka.Client><Drawer admin=session.user.admin dashboards=session.dashboards version /></Yuka.Client>
     <header class_="appbar">
       <Yuka.Client><Drawer_button /></Yuka.Client>
       <h1 class_="appbar-title"><Yuka.Client><Page_title /></Yuka.Client></h1>
@@ -40,7 +40,6 @@ let todo ~title ~stage =
   Yuka.Server.page ~title:(title ^ " - traggo") (fun () ->
       <div class_="paper todo"><p>(Yuka.text (Printf.sprintf "%s comes in stage %d of PLAN.md." title stage))</p></div>)
 
-let dashboards ~session:_ ~alert:_ () = todo ~title:"Dashboards" ~stage:8
 
 (* devices/typeutils.ts *)
 let device_type_text = function
@@ -713,6 +712,352 @@ let settings_page ~(session : Ui.session) ~changed ~alert () =
          | None -> Yuka.empty
          | Some m -> <div class_="snackbar" role=`status>(Icons.svg Icons.check_circle) (Yuka.text m)</div>)
       </div>)
+
+(* dashboard/DashboardsPage.tsx: the table of dashboards; editing a row is
+   ?edit=ID, as on the Devices page. *)
+let dashboards ~session:_ ~(dashboards : Traggo_core.Model.Dash.dashboard list) ~edit ~alert () =
+  Yuka.Server.page ~title:"Dashboards - traggo" (fun () ->
+      let row (d : Traggo_core.Model.Dash.dashboard) =
+        let edited = edit = Some d.id in
+        let form = "dashboard-" ^ string_of_int d.id in
+        <tr>
+          <td>(Yuka.text (string_of_int d.id))</td>
+          <td>(if edited then input ~form ~name:"name" ~label:"Name" ~value:d.name ~autofocus:true () else Yuka.text d.name)</td>
+          <td class_="actions">
+            (if edited then
+               Yuka.fragment
+                 [
+                   <form id=form method_=`post action=(Routes.dashboard_update ~id:d.id ()) class_="inline-form" autocomplete="off" />;
+                   icon_submit ~form ~title:"Save" Icons.done_;
+                   icon_link ~title:"Cancel" (Routes.dashboards ()) Icons.close;
+                 ]
+             else
+               Yuka.fragment
+                 [
+                   icon_link ~title:"Edit" (Routes.dashboards ~edit:d.id ()) Icons.edit;
+                   icon_link ~title:"Delete" (Routes.dashboard_remove ~id:d.id ()) Icons.delete;
+                 ])
+          </td>
+        </tr>
+      in
+      <div class_="paper page-paper narrow-paper">
+        (alert_view alert)
+        <a class_="button outlined small full" href=(Routes.dashboard_new ())>"Create Dashboard"</a>
+        <div class_="table-scroll">
+          <table class_="table">
+            <thead><tr><th>"ID"</th><th>"Name"</th><th class_="actions-head" /></tr></thead>
+            <tbody>(Yuka.fragment (List.map row dashboards))</tbody>
+          </table>
+        </div>
+      </div>)
+
+(* dashboard/AddDashboardDialog.tsx *)
+let dashboard_new_view frame ~session ~alert =
+  dialog frame ~session ~alert ~title:"Create Dashboard" ~back:(Routes.dashboards ()) (fun cancel ->
+      <form method_=`post action=(Routes.dashboard_create ()) autocomplete="off">
+        <label class_="standard-field"><span>"Name"</span>(input ~name:"name" ~label:"Name" ~autofocus:true ())</label>
+        <div class_="dialog-actions">cancel <button type_=`submit class_="button text">"Create Dashboard"</button></div>
+      </form>)
+
+let dashboard_new ~session ~alert () = dashboard_new_view Page ~session ~alert
+let dashboard_new_dialog ~session ~alert () = dashboard_new_view Overlay ~session ~alert
+
+(* The ConfirmDialog of DashboardsPage.tsx *)
+let dashboard_remove_view frame ~session ~(dashboard_of : Traggo_core.Model.Dash.dashboard option) ~alert =
+  match dashboard_of with
+  | None ->
+      dialog frame ~session ~alert ~title:"Not found" ~back:(Routes.dashboards ()) (fun cancel ->
+          Yuka.fragment [ <p class_="dialog-text">"dashboard does not exist"</p>; <div class_="dialog-actions">cancel</div> ])
+  | Some d ->
+      dialog ~cancel:"No" frame ~session ~alert ~title:("Delete Dashboard " ^ d.name) ~back:(Routes.dashboards ()) (fun cancel ->
+          <form method_=`post action=(Routes.dashboard_delete ~id:d.id ())>
+            <p class_="dialog-text">
+              <b>"This operation cannot be undone."</b> " Deleting the dashboard will remove all its dashboard entries."
+            </p>
+            <div class_="dialog-actions confirm-actions">cancel <button type_=`submit class_="button contained" autofocus=true>"Yes"</button></div>
+          </form>)
+
+let dashboard_remove ~session ~dashboard_of ~id:_ ~alert () = dashboard_remove_view Page ~session ~dashboard_of ~alert
+let dashboard_remove_dialog ~session ~dashboard_of ~id:_ ~alert () = dashboard_remove_view Overlay ~session ~dashboard_of ~alert
+
+(* dashboard/DashboardPage.tsx. ?edit=true is its Edit Dashboard mode,
+   ?mobile=true there its Mobile View. The entries sit on a grid of 20
+   columns of rows of 50px (4 columns in the mobile view, and on a narrow
+   screen), each where react-grid-layout puts it. *)
+
+let desktop_cols = 20
+let mobile_cols = 4
+
+let card_body ~locale (c : Loaders.card) ~w ~h =
+  let open Traggo_core in
+  let center text = <div class_="center">(Yuka.text text)</div> in
+  match c.stats with
+  | Error m -> center ("error: " ^ m)
+  | Ok stats -> (
+      let cols = Charts.columns stats in
+      match cols with
+      | [] -> center "no data"
+      | first :: _ when first.data = [] -> center "no data"
+      | first :: _ -> (
+          let interval = c.entry.interval and total = c.entry.total in
+          match c.entry.chart with
+          | Model.Dash.Pie_chart -> Charts.pie ~w ~h first
+          | Bar_chart -> Charts.bars ~w ~h ~locale ~interval ~total ~stacked:false cols
+          | Stacked_bar_chart -> Charts.bars ~w ~h ~locale ~interval ~total ~stacked:true cols
+          | Line_chart -> Charts.lines ~w ~h ~locale ~interval ~total cols
+          | Vertical_table -> Charts.table ~locale ~interval ~total ~vertical:true cols
+          | Horizontal_table -> Charts.table ~locale ~interval ~total ~vertical:false cols))
+
+let dashboard_url ?(edit = false) ?(mobile = false) ?confirm id =
+  Routes.dashboard ~id ?edit:(if edit then Some true else None) ?mobile:(if mobile then Some true else None) ?confirm ()
+
+(* DateRanges.tsx: the editable ranges, whose bounds change the charts
+   (a GET form, kept in the URL); in edit mode every range, its name and
+   bounds saved on each change, and the + of a new range. *)
+let date_ranges ~(board : Traggo_core.Model.Dash.dashboard) ~overrides ~edit ~mobile =
+  let open Traggo_core.Model.Dash in
+  let arrow = <span class_="range-arrow">(Icons.svg Icons.arrow_forward)</span> in
+  if not edit then
+    match List.filter (fun (r : named_range) -> r.editable) board.ranges with
+    | [] -> Yuka.empty
+    | ranges ->
+        <form method_=`get action=(Routes.dashboard ~id:board.id ()) class_="date-ranges autoget" autocomplete="off">
+          (Yuka.fragment
+             (List.map
+                (fun (r : named_range) ->
+                  let from, to_ = Option.value (List.assoc_opt r.id overrides) ~default:(r.from, r.to_) in
+                  <div class_="paper range-chip">
+                    <div class_="range-name">(Yuka.text r.name)</div>
+                    (input ~name:(Printf.sprintf "from-%d" r.id) ~label:"From" ~value:from ())
+                    arrow
+                    (input ~name:(Printf.sprintf "to-%d" r.id) ~label:"To" ~value:to_ ())
+                  </div>)
+                ranges))
+          <button type_=`submit class_="button text save-button">"Apply"</button>
+        </form>
+  else
+    let back = dashboard_url ~edit:true ~mobile board.id in
+    <div class_="date-ranges">
+      (Yuka.fragment
+         (List.map
+            (fun (r : named_range) ->
+              let form = "range-" ^ string_of_int r.id in
+              <div class_="paper range-chip editing">
+                <form id=form method_=`post action=(Routes.range_update ~id:r.id ()) class_="range-form autosave" autocomplete="off">
+                  (back_input (Some back))
+                  (input ~name:"name" ~label:"Name" ~value:r.name ())
+                  <div class_="range-bounds">
+                    (input ~name:"from" ~label:"From" ~value:r.from ())
+                    arrow
+                    (input ~name:"to" ~label:"To" ~value:r.to_ ())
+                  </div>
+                  <button type_=`submit class_="button text save-button">"Save"</button>
+                </form>
+                <Yuka.Client>
+                  <More_menu>
+                    (Yuka.fragment
+                       [
+                         menu_post ~back ~action:(Routes.range_delete ~id:r.id ()) "Delete";
+                         menu_post ~back ~action:(Routes.range_toggle ~id:r.id ()) (if r.editable then "make static" else "make editable");
+                       ])
+                  </More_menu>
+                </Yuka.Client>
+              </div>)
+            board.ranges))
+      <form method_=`post action=(Routes.range_create ~id:board.id ()) class_="paper range-chip">
+        (back_input (Some back))
+        (icon_submit ~title:"Add range" Icons.add)
+      </form>
+    </div>
+
+let dashboard_page ~(session : Ui.session) ~(dashboard : Loaders.dashboard) ~id:_ ~edit ~mobile ~confirm ~alert () =
+  let open Traggo_core.Model.Dash in
+  match dashboard.board with
+  | None ->
+      Yuka.Server.page ~title:"Dashboard - traggo" (fun () ->
+          <div class_="paper page-paper"><p class_="alert" role=`alert>"dashboard does not exist"</p></div>)
+  | Some board ->
+      let edit = edit = Some true in
+      let mobile = edit && mobile = Some true in
+      Yuka.Server.page ~title:(board.name ^ " - traggo") (fun () ->
+          let locale = session.settings.date_locale in
+          let cards = dashboard.cards in
+          let desktop = layout ~cols:desktop_cols (List.map (fun (c : Loaders.card) -> c.entry.desktop) cards) in
+          let phone = layout ~cols:mobile_cols (List.map (fun (c : Loaders.card) -> c.entry.mobile) cards) in
+          let rows l = List.fold_left (fun m p -> max m (p.y + p.h)) 0 l in
+          let card (c : Loaders.card) d m =
+            let shown = if mobile then m else d in
+            (* The chart's size in px, for its viewBox, as the grid shows it at about 1200px. *)
+            let col_px = if mobile then 162 else 50 in
+            let w = (shown.w * (col_px + 10)) - 10 - 16 and h = (shown.h * 60) - 10 - 35 - 28 in
+            let style =
+              Printf.sprintf "--x:%d;--y:%d;--w:%d;--h:%d;--mx:%d;--my:%d;--mw:%d;--mh:%d" (d.x + 1) (d.y + 1) d.w d.h (m.x + 1) (m.y + 1) m.w m.h
+            in
+            <div class_="paper dash-card" style data_entry=(string_of_int c.entry.id)>
+              <h4 class_="dash-title">(Yuka.text c.entry.title)</h4>
+              <span class_="dash-range">(Yuka.text (c.from ^ " to " ^ c.to_))</span>
+              <div class_="dash-body">(card_body ~locale c ~w ~h)</div>
+              (if not edit then Yuka.empty
+               else if confirm = Some c.entry.id then
+                 <div class_="edit-glass confirm">
+                   <p>"Confirm Deletion"</p>
+                   <div class_="glass-confirm-actions">
+                     <a class_="button text" href=(dashboard_url ~edit:true ~mobile board.id)>"Cancel"</a>
+                     <form method_=`post action=(Routes.entry_delete ~id:c.entry.id ()) class_="inline-form">
+                       (back_input (Some (dashboard_url ~edit:true ~mobile board.id)))
+                       <button type_=`submit class_="button contained danger" autofocus=true>"Yeah, Delete"</button>
+                     </form>
+                   </div>
+                 </div>
+               else
+                 <div class_="edit-glass">
+                   <div class_="glass-top">
+                     <a class_="glass-edit" href=(Routes.entry_edit ~id:board.id ~entry:c.entry.id ?mobile:(if mobile then Some true else None) ()) title="Edit" aria_label="Edit">(Icons.svg Icons.edit)</a>
+                     <a class_="glass-delete" href=(dashboard_url ~edit:true ~mobile ~confirm:c.entry.id board.id) title="Delete" aria_label="Delete" data_yuka_prefetch="off">(Icons.svg ~size:20 Icons.delete)</a>
+                   </div>
+                   <div class_="glass-drag">
+                     <div class_="glass-hint"><b>"drag here"</b><span>"resize on corner"</span></div>
+                   </div>
+                   <span class_="glass-resize" />
+                 </div>)
+            </div>
+          in
+          <div class_="dashboard">
+            (alert_view alert)
+            <div class_="dashboard-bar">
+              <div class_="dashboard-ranges">(date_ranges ~board ~overrides:dashboard.overrides ~edit ~mobile)</div>
+              <div class_="dashboard-actions">
+                (if edit then
+                   Yuka.fragment
+                     [
+                       <a class_="button outlined" href=(dashboard_url ~edit:true ~mobile:(not mobile) board.id)>(Yuka.text (if mobile then "Desktop View" else "Mobile View"))</a>;
+                       <a class_="button outlined" href=(Routes.entry_new ~id:board.id ?mobile:(if mobile then Some true else None) ())>"Add Entry"</a>;
+                     ]
+                 else Yuka.empty)
+                <a class_="button outlined primary" href=(dashboard_url ~edit:(not edit) board.id)>(Yuka.text (if edit then "Exit Editing" else "Edit Dashboard"))</a>
+              </div>
+            </div>
+            <div class_=("dash-grid" ^ (if mobile then " mobile-view" else "") ^ if edit then " editing" else "")
+              style=(Printf.sprintf "--rows:%d;--mrows:%d" (rows desktop) (rows phone)) data_dashboard=(string_of_int board.id)
+              data_view=(if mobile then "mobile" else "desktop")>
+              (Yuka.fragment (List.map2 (fun c (d, m) -> card c d m) cards (List.combine desktop phone)))
+            </div>
+          </div>)
+
+(* Entry/DashboardEntryForm.tsx in AddPopup.tsx and EditPopup.tsx, as a
+   dialog. A refused form comes back with its fields (?draft=). The
+   position, which Traggo sets by dragging, is a field here too. *)
+let entry_form_view frame ~(session : Ui.session) ~(form : Loaders.entry_form) ~id ~entry_id ~mobile ~draft ~alert =
+  let open Traggo_core in
+  let open Model.Dash in
+  match form.form_board with
+  | None ->
+      dialog frame ~session ~alert ~title:"Not found" ~back:(Routes.dashboards ()) (fun cancel ->
+          Yuka.fragment [ <p class_="dialog-text">"dashboard does not exist"</p>; <div class_="dialog-actions">cancel</div> ])
+  | Some board -> (
+      let mobile = mobile = Some true in
+      let back = dashboard_url ~edit:true ~mobile id in
+      let existing = Option.bind entry_id (fun eid -> List.find_opt (fun (e : entry) -> e.id = eid) board.entries) in
+      match (entry_id, existing) with
+      | Some _, None ->
+          dialog frame ~session ~alert ~title:"Not found" ~back (fun cancel ->
+              Yuka.fragment [ <p class_="dialog-text">"entry does not exist"</p>; <div class_="dialog-actions">cancel</div> ])
+      | _ ->
+          let max_y = List.fold_left (fun m (e : entry) -> max m (e.desktop.y + e.desktop.h)) 0 board.entries in
+          (* AddPopup's new entry, and where Add puts it. *)
+          let e =
+            match existing with
+            | Some e -> e
+            | None ->
+                {
+                  id = 0;
+                  title = "";
+                  total = false;
+                  chart = Pie_chart;
+                  keys = [];
+                  interval = Timemath.Single;
+                  range = Range ("now-1w/w", "now-1w/w");
+                  exclude = [];
+                  include_ = [];
+                  mobile = { w = 1; h = 2; x = 0; y = 0 };
+                  desktop = { w = 6; h = 6; x = 0; y = max_y };
+                }
+          in
+          let fields = match draft with Some d -> Uri.query_of_encoded d |> List.map (fun (k, v) -> (k, String.concat "," v)) | None -> [] in
+          let get k default = Option.value (List.assoc_opt k fields) ~default in
+          let tags_text l = String.concat " " (List.map (fun (k, v) -> k ^ ":" ^ v) l) in
+          let static, from, to_, range_id =
+            match e.range with Range (f, t) -> (true, f, t, None) | Range_id r -> (false, "now/w", "now/w", Some r)
+          in
+          let static = get "range" (if static then "static" else "global") = "static" in
+          let chart = get "type" (chart_to_string e.chart) and interval = get "interval" (Timemath.interval_to_string e.interval) in
+          let select ~name ~label ~selected options =
+            <label class_="select-field">
+              <span>(Yuka.text label)</span>
+              (Yuka.element "select" [ Yuka.attr "name" name; Yuka.attr "aria-label" label ]
+                 (List.map
+                    (fun (value, text) ->
+                      Yuka.element "option" ([ Yuka.attr "value" value ] @ if value = selected then [ Yuka.attr "selected" "" ] else []) [ Yuka.text text ])
+                    options))
+            </label>
+          in
+          let text_field ?(required = false) ~name ~label value =
+            <label class_="standard-field">
+              <span>(Yuka.text label)</span>
+              (Yuka.element "input"
+                 ([ Yuka.attr "name" name; Yuka.attr "value" value; Yuka.attr "class" "standard-input"; Yuka.attr "list" "tag-keys" ]
+                 @ if required then [ Yuka.attr "required" "" ] else [])
+                 [])
+            </label>
+          in
+          let radio value label =
+            Yuka.element "label" [ Yuka.attr "class" "radio" ]
+              [ Yuka.element "input" ([ Yuka.attr "type" "radio"; Yuka.attr "name" "range"; Yuka.attr "value" value ] @ if (value = "static") = static then [ Yuka.attr "checked" "" ] else []) [];
+                Yuka.text label ]
+          in
+          let pos_fields prefix (p : pos) =
+            Yuka.fragment
+              (List.map
+                 (fun (k, v) ->
+                   <label class_="pos-field"><span>(Yuka.text k)</span>(input ~type_:"number" ~name:(prefix ^ k) ~label:(prefix ^ k) ~value:(get (prefix ^ k) (string_of_int v)) ())</label>)
+                 [ ("x", p.x); ("y", p.y); ("w", p.w); ("h", p.h) ])
+          in
+          let title = if existing = None then "Add" else "Edit" in
+          let action = match existing with Some e -> Routes.entry_update ~id:e.id () | None -> Routes.entry_create ~id () in
+          dialog frame ~session ~alert ~title ~back (fun cancel ->
+              <form method_=`post action class_="entry-form" autocomplete="off">
+                (back_input (Some back))
+                <datalist id="tag-keys">(Yuka.fragment (List.map (fun (t : Model.tag) -> <option value=t.key />) form.form_tags))</datalist>
+                <label class_="standard-field"><span>"Title"</span>(Yuka.element "input" [ Yuka.attr "name" "title"; Yuka.attr "value" (get "title" e.title); Yuka.attr "class" "standard-input"; Yuka.attr "required" ""; Yuka.attr "autofocus" "" ] [])</label>
+                (select ~name:"type" ~label:"Type" ~selected:chart (List.map (fun c -> (chart_to_string c, chart_label c)) charts))
+                (select ~name:"interval" ~label:"Interval" ~selected:interval
+                   (List.map (fun i -> (Timemath.interval_to_string i, Timemath.interval_label i)) Timemath.intervals))
+                <div class_="range-switch">"Range: " (radio "global" "Global") (radio "static" "Static")</div>
+                <div class_="range-static">
+                  (text_field ~name:"from" ~label:"From" (get "from" from))
+                  (text_field ~name:"to" ~label:"To" (get "to" to_))
+                </div>
+                <div class_="range-global">
+                  (select ~name:"range_id" ~label:"Date range" ~selected:(get "range_id" (match range_id with Some r -> string_of_int r | None -> ""))
+                     ((if range_id = None then [ ("", "Select a date range") ] else [])
+                     @ List.map (fun (r : named_range) -> (string_of_int r.id, Printf.sprintf "%s (%s - %s)" r.name r.from r.to_)) board.ranges))
+                </div>
+                <label class_="check-field">(checkbox ~name:"total" ~label:"Total" ~checked:(get "total" (if e.total then "on" else "") = "on") ()) "Show \"Total\" (bar, line and table charts)"</label>
+                (text_field ~required:true ~name:"tags" ~label:"Tags" (get "tags" (String.concat " " e.keys)))
+                (text_field ~name:"exclude" ~label:"Exclude" (get "exclude" (tags_text e.exclude)))
+                (text_field ~name:"include" ~label:"Include" (get "include" (tags_text e.include_)))
+                <details class_="pos-details">
+                  <summary>"Position"</summary>
+                  <div class_="pos-row"><span>"Desktop"</span>(pos_fields "d" e.desktop)</div>
+                  <div class_="pos-row"><span>"Mobile"</span>(pos_fields "m" e.mobile)</div>
+                </details>
+                <div class_="dialog-actions">cancel <button type_=`submit class_="button contained">(Yuka.text (if existing = None then "Add" else "Save"))</button></div>
+              </form>))
+
+let entry_new ~session ~entry_form_new ~id ~mobile ~draft ~alert () = entry_form_view Page ~session ~form:entry_form_new ~id ~entry_id:None ~mobile ~draft ~alert
+let entry_new_dialog ~session ~entry_form_new ~id ~mobile ~draft ~alert () = entry_form_view Overlay ~session ~form:entry_form_new ~id ~entry_id:None ~mobile ~draft ~alert
+let entry_edit ~session ~entry_form_edit ~id ~entry ~mobile ~draft ~alert () = entry_form_view Page ~session ~form:entry_form_edit ~id ~entry_id:(Some entry) ~mobile ~draft ~alert
+let entry_edit_dialog ~session ~entry_form_edit ~id ~entry ~mobile ~draft ~alert () = entry_form_view Overlay ~session ~form:entry_form_edit ~id ~entry_id:(Some entry) ~mobile ~draft ~alert
 
 (* Traggo's login/LoginPage.tsx and LoginForm.tsx. Its form is a GraphQL
    mutation; here it posts. *)

@@ -2,6 +2,7 @@
  (name traggo_core)
  (libraries
   app_shared
+  yojson
   caqti
   caqti.classic
   caqti-lwt

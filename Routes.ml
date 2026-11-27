@@ -30,6 +30,17 @@ let routes =
       Router.post Span_continue ~path:"/ui/timespans/:id<int>/continue" ~handler:Handlers.span_continue;
       Router.post Settings_post ~path:"/ui/settings" ~handler:Handlers.settings_update;
       Router.post Span_delete ~path:"/ui/timespans/:id<int>/delete" ~handler:Handlers.span_delete;
+      Router.post Dashboard_create ~path:"/ui/dashboards" ~handler:Handlers.dashboard_create;
+      Router.post Dashboard_update ~path:"/ui/dashboards/:id<int>" ~handler:Handlers.dashboard_update;
+      Router.post Dashboard_delete ~path:"/ui/dashboards/:id<int>/delete" ~handler:Handlers.dashboard_delete;
+      Router.post Range_create ~path:"/ui/dashboards/:id<int>/ranges" ~handler:Handlers.range_create;
+      Router.post Range_update ~path:"/ui/ranges/:id<int>" ~handler:Handlers.range_update;
+      Router.post Range_toggle ~path:"/ui/ranges/:id<int>/toggle" ~handler:Handlers.range_toggle;
+      Router.post Range_delete ~path:"/ui/ranges/:id<int>/delete" ~handler:Handlers.range_delete;
+      Router.post Entry_create ~path:"/ui/dashboards/:id<int>/entries" ~handler:Handlers.entry_create;
+      Router.post Entry_update ~path:"/ui/entries/:id<int>" ~handler:Handlers.entry_update;
+      Router.post Entry_pos ~path:"/ui/entries/:id<int>/pos" ~handler:Handlers.entry_pos;
+      Router.post Entry_delete ~path:"/ui/entries/:id<int>/delete" ~handler:Handlers.entry_delete;
       Router.redirect ~path:"/" ~to_:(Temporary "/timesheet/list");
       Router.group ~path:"/" ~loader:Loaders.session ~layout:shell ~search:{ alert = optional string }
         [
@@ -37,7 +48,16 @@ let routes =
             ~search:{ pages = default int 1; manual = optional bool; notes = optional int; prefill = optional string };
           Router.route Timesheet_calendar ~path:"/timesheet/calendar" ~page:timesheet_calendar ~loader:Loaders.calendar
             ~search:{ view = optional string; date = optional string; span = optional int };
-          Router.route Dashboards ~path:"/dashboards" ~page:dashboards;
+          Router.route Dashboards ~path:"/dashboards" ~page:Pages.dashboards ~loader:Loaders.dashboards ~search:{ edit = optional int };
+          Router.route Dashboard_new ~path:"/dashboards/new" ~page:dashboard_new ?overlay:dashboard_new_dialog;
+          Router.route Dashboard_remove ~path:"/dashboards/:id<int>/delete" ~page:dashboard_remove ?overlay:dashboard_remove_dialog
+            ~loader:Loaders.dashboard_of;
+          Router.route Dashboard ~path:"/dashboard/:id<int>" ~page:dashboard_page ~loader:Loaders.dashboard
+            ~search:{ edit = optional bool; mobile = optional bool; confirm = optional int };
+          Router.route Entry_new ~path:"/dashboard/:id<int>/entries/new" ~page:entry_new ?overlay:entry_new_dialog ~loader:Loaders.entry_form_new
+            ~search:{ mobile = optional bool; draft = optional string };
+          Router.route Entry_edit ~path:"/dashboard/:id<int>/entries/:entry<int>" ~page:entry_edit ?overlay:entry_edit_dialog
+            ~loader:Loaders.entry_form_edit ~search:{ mobile = optional bool; draft = optional string };
           Router.route Tags ~path:"/user/tags" ~page:Pages.tags ~loader:Loaders.tags ~search:{ edit = optional string };
           Router.route Tag_new ~path:"/user/tags/new" ~page:tag_new ?overlay:tag_new_dialog
             ~search:{ key = optional string; back = optional string };

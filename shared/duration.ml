@@ -17,3 +17,6 @@ let text ?(units = 2) seconds =
 let calendar seconds =
   let d = int_of_float seconds in
   if d < 60 then "<1m" else text ~units:(if d < 60 * 24 then 1 else 2) (Float.of_int d)
+
+(** pretty-ms of whole seconds, every unit: the dashboards' tooltips and tables. *)
+let pretty seconds = if int_of_float seconds <= 0 then "0ms" else text ~units:5 seconds

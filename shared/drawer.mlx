@@ -2,7 +2,7 @@
    Timesheet, User and, for admins, Admin. From 960px it is always shown;
    below, the hamburger (drawer_button.mlx) sets [shown] and it slides over
    the page. Without JavaScript the hamburger links to #drawer, shown
-   while it is the :target. [dashboards]: (id, name), filled in stage 8. *)
+   while it is the :target. [dashboards]: (id, name). *)
 
 let shown = Yuka.State.make false
 
@@ -28,7 +28,10 @@ let[@client] make ~(admin : bool) ~(dashboards : (int * string) list) ~(version 
           <a class_="drawer-version" href="https://github.com/traggo/server/releases" target=`_blank>(Yuka.text version)</a>
         </div>
         (section "Dashboards"
-           (List.map (fun (id, name) -> item ("/dashboard/" ^ string_of_int id) Icons.dashboard name) dashboards
+           (List.map
+              (fun (id, name) ->
+                item ~is:(function Routes.Dashboard { id = i; _ } -> i = id | _ -> false) (Routes.dashboard ~id ()) Icons.dashboard name)
+              dashboards
            @ [
                (if dashboards = [] then <div class_="drawer-item disabled">"no dashboards added"</div> else Yuka.empty);
                item ~is:(function Routes.Dashboards _ -> true | _ -> false) (Routes.dashboards ()) Icons.manage "Manage";

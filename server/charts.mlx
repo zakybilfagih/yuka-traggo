@@ -1,0 +1,269 @@
+(* The charts of a dashboard entry (ui/src/dashboard/Entry), drawn on the
+   server as SVG in place of recharts: the pie, the bar and stacked bar,
+   the line chart, and the two tables. Tooltips are SVG <title>s, which
+   need no script; the legend is HTML under the chart. *)
+
+open App_shared
+module Db = Traggo_core.Db
+module Timemath = Traggo_core.Timemath
+
+let colors = [| "#5DA5DA"; "#60BD68"; "#B2912F"; "#F17CB0"; "#FAA43A"; "#F15854"; "#DECF3F"; "#B276B2"; "#4D4D4D" |]
+let color i = colors.(i mod Array.length colors)
+let el = Yuka.element
+let a = Yuka.attr
+let f x = Printf.sprintf "%.2f" x
+let title text = el "title" [] [ Yuka.text text ]
+
+(** One range of a stat: its start and end, and the seconds of each
+    "key:value", in the order of the statistics. *)
+type column = { start : Timemath.t; end_ : Timemath.t; data : (string * float) list }
+
+let columns (stats : (Timemath.t * Timemath.t * Db.stat list) list) =
+  List.map
+    (fun (start, end_, l) -> { start; end_; data = List.map (fun (s : Db.stat) -> (s.key ^ ":" ^ s.value, s.seconds)) l })
+    stats
+
+(* unit.ts *)
+let unit_of seconds =
+  if seconds < 2. *. 3600. then (60., "m") else if seconds < 30. *. 3600. then (3600., "h") else (86400., "d")
+
+(* dateformat.ts: the wall clock of the range's start. *)
+let date_format ~locale interval t =
+  let w = Timemath.to_wall_seconds t in
+  match (interval : Timemath.interval) with
+  | Weekly | Monthly | Yearly -> Locale.format locale "l" w
+  | Hourly -> Locale.format locale "lll" w
+  | Single | Daily -> Locale.format locale "dddd" w ^ ", " ^ Locale.format locale "l" w
+
+let number x =
+  let s = Printf.sprintf "%.2f" x in
+  let n = ref (String.length s) in
+  while s.[!n - 1] = '0' do decr n done;
+  if s.[!n - 1] = '.' then decr n;
+  String.sub s 0 !n
+
+(* recharts' getNiceTickValues for [0, max] and 5 ticks. *)
+let ticks max =
+  if max <= 0. then [ 0.; 1.; 2.; 3.; 4. ]
+  else
+    let rough = max /. 4. in
+    let digits = Float.to_int (Float.floor (Float.log10 rough)) + 1 in
+    let scale = 10. ** Float.of_int digits in
+    let ratio_step = if digits <> 1 then 0.05 else 0.1 in
+    let rec step correction =
+      let s = (Float.ceil (rough /. scale /. ratio_step) +. correction) *. ratio_step *. scale in
+      if s *. 4. >= max then s else step (correction +. 1.)
+    in
+    let s = step 0. in
+    List.init 5 (fun i -> Float.of_int i *. s)
+
+let legend ?(line = false) keys =
+  <div class_="chart-legend">
+    (Yuka.fragment
+       (List.mapi
+          (fun i key ->
+            <span class_="legend-item" style=("color:" ^ color i)>
+              (if line then <i class_="legend-line" style=("background:" ^ color i) /> else <i class_="legend-square" style=("background:" ^ color i) />)
+              (Yuka.text key)
+            </span>)
+          keys))
+  </div>
+
+let svg ~w ~h children =
+  el "svg"
+    [ a "class" "chart-svg"; a "viewBox" (Printf.sprintf "0 0 %d %d" w h); a "preserveAspectRatio" "xMidYMid meet"; a "role" "img" ]
+    children
+
+(* DashboardPieChart.tsx: the first range, a slice per tag value from 3
+   o'clock counterclockwise, and its share in the tooltip. *)
+let pie ~w ~h (col : column) =
+  let total = List.fold_left (fun acc (_, s) -> acc +. s) 0. col.data in
+  let cx = Float.of_int w /. 2. and cy = Float.of_int h /. 2. in
+  let r = 0.8 *. Float.min cx cy in
+  let point angle = (cx +. (r *. Float.cos angle), cy -. (r *. Float.sin angle)) in
+  let tip key s = Printf.sprintf "%s: %s (%s%%)" key (Duration.pretty s) (if total > 0. then Printf.sprintf "%.2f" (s /. total *. 100.) else "0.00") in
+  let _, slices =
+    List.fold_left
+      (fun (angle, acc) (i, (key, s)) ->
+        if s <= 0. then (angle, acc)
+        else
+          let sweep = s /. total *. 2. *. Float.pi in
+          let slice =
+            if sweep >= (2. *. Float.pi) -. 1e-9 then
+              el "circle" [ a "cx" (f cx); a "cy" (f cy); a "r" (f r); a "fill" (color i); a "stroke" "#fff" ] [ title (tip key s) ]
+            else
+              let x0, y0 = point angle and x1, y1 = point (angle +. sweep) in
+              el "path"
+                [
+                  a "d"
+                    (Printf.sprintf "M%s %sL%s %sA%s %s 0 %d 0 %s %sZ" (f cx) (f cy) (f x0) (f y0) (f r) (f r)
+                       (if sweep > Float.pi then 1 else 0)
+                       (f x1) (f y1));
+                  a "fill" (color i);
+                  a "stroke" "#fff";
+                ]
+                [ title (tip key s) ]
+          in
+          (angle +. sweep, slice :: acc))
+      (0., [])
+      (List.mapi (fun i d -> (i, d)) col.data)
+  in
+  Yuka.fragment [ svg ~w ~h (List.rev slices); legend (List.map fst col.data) ]
+
+(* The axes, grid and tooltips of the bar and line charts, as recharts
+   draws them with its default margins; [plot] draws the values. *)
+let cartesian ~w ~h ~locale ~interval ~total ~line ~axis_max (cols : column list) plot =
+  let keys = match cols with c :: _ -> List.map fst c.data | [] -> [] in
+  let value c key = Option.value (List.assoc_opt key c.data) ~default:0. in
+  let data_max = List.fold_left (fun m c -> List.fold_left (fun m (_, s) -> Float.max m s) m c.data) 0. cols in
+  let per, short = unit_of data_max in
+  let ticks = ticks (axis_max /. per) in
+  let top = List.fold_left Float.max 0. ticks in
+  let left = 65. and right = Float.of_int w -. 5. and top_y = 5. and bottom = Float.of_int h -. 35. in
+  let y v = bottom -. (v /. top *. (bottom -. top_y)) in
+  let n = List.length cols in
+  let band = (right -. left) /. Float.of_int (max n 1) in
+  (* A line chart's points span the axis; bars sit in the middle of bands. *)
+  let x i =
+    if line then if n <= 1 then (left +. right) /. 2. else left +. (Float.of_int i *. (right -. left) /. Float.of_int (n - 1))
+    else left +. ((Float.of_int i +. 0.5) *. band)
+  in
+  let label c = date_format ~locale interval c.start in
+  let grid =
+    List.map
+      (fun t ->
+        Yuka.fragment
+          [
+            el "line" [ a "x1" (f left); a "x2" (f right); a "y1" (f (y t)); a "y2" (f (y t)); a "class" "chart-grid" ] [];
+            el "text" [ a "x" (f (left -. 6.)); a "y" (f (y t)); a "class" "chart-tick"; a "text-anchor" "end"; a "dominant-baseline" "middle" ]
+              [ Yuka.text (number t ^ short) ];
+          ])
+      ticks
+    @ List.mapi (fun i _ -> el "line" [ a "x1" (f (x i)); a "x2" (f (x i)); a "y1" (f top_y); a "y2" (f bottom); a "class" "chart-grid" ] []) cols
+  in
+  (* preserveStartEnd: the first and last labels, and those between that fit. *)
+  let label_w = List.fold_left (fun m c -> max m (String.length (label c))) 0 cols * 7 in
+  let every = max 1 (int_of_float (Float.ceil (Float.of_int (label_w + 10) /. Float.max 1. (if line && n > 1 then (right -. left) /. Float.of_int (n - 1) else band)))) in
+  let labels =
+    List.mapi
+      (fun i c ->
+        if i = 0 || i = n - 1 || (i mod every = 0 && n - 1 - i >= every) then
+          el "text"
+            [ a "x" (f (x i)); a "y" (f (bottom +. 18.)); a "class" "chart-tick"; a "text-anchor" (if line && i = 0 && n > 1 then "start" else if line && i = n - 1 && n > 1 then "end" else "middle") ]
+            [ Yuka.text (label c) ]
+        else Yuka.empty)
+      cols
+  in
+  let tips =
+    List.mapi
+      (fun i c ->
+        let s = label c and e = date_format ~locale interval c.end_ in
+        let lines =
+          ((if s = e then s else s ^ " - " ^ e) :: List.map (fun k -> k ^ ": " ^ Duration.pretty (value c k)) keys)
+          @ if total then [ "Total:" ^ Duration.pretty (List.fold_left (fun acc k -> acc +. value c k) 0. keys) ] else []
+        in
+        let x0 = if line then x i -. (Float.max 8. (if n > 1 then (right -. left) /. Float.of_int (n - 1) /. 2. else (right -. left) /. 2.)) else left +. (Float.of_int i *. band) in
+        let wd = if line then 2. *. (x i -. x0) else band in
+        el "rect" [ a "x" (f x0); a "y" (f top_y); a "width" (f wd); a "height" (f (bottom -. top_y)); a "class" "chart-hover" ] [ title (String.concat "\n" lines) ])
+      cols
+  in
+  let axes =
+    [
+      el "line" [ a "x1" (f left); a "x2" (f left); a "y1" (f top_y); a "y2" (f bottom); a "class" "chart-axis" ] [];
+      el "line" [ a "x1" (f left); a "x2" (f right); a "y1" (f bottom); a "y2" (f bottom); a "class" "chart-axis" ] [];
+    ]
+  in
+  Yuka.fragment
+    [
+      svg ~w ~h (grid @ axes @ plot ~x ~y ~band ~per ~keys ~value ~bottom @ labels @ tips);
+      legend ~line keys;
+    ]
+
+(* DashboardBarChart.tsx: a bar per tag value, side by side or stacked. *)
+let bars ~w ~h ~locale ~interval ~total ~stacked cols =
+  let plot ~x ~y ~band ~per ~keys ~value ~bottom =
+    let k = List.length keys in
+    let inner = band *. 0.8 in
+    List.concat
+      (List.mapi
+         (fun i c ->
+           if stacked then
+             let _, rects =
+               List.fold_left
+                 (fun (base, acc) (j, key) ->
+                   let v = value c key /. per in
+                   let r =
+                     el "rect"
+                       [ a "x" (f (x i -. (inner /. 2.))); a "y" (f (y (base +. v))); a "width" (f inner); a "height" (f (y base -. y (base +. v)));
+                         a "fill" (color j) ]
+                       []
+                   in
+                   (base +. v, r :: acc))
+                 (0., [])
+                 (List.mapi (fun j key -> (j, key)) keys)
+             in
+             List.rev rects
+           else
+             let gap = 4. in
+             let bw = Float.max 1. ((inner -. (Float.of_int (k - 1) *. gap)) /. Float.of_int (max k 1)) in
+             List.mapi
+               (fun j key ->
+                 let v = value c key /. per in
+                 el "rect"
+                   [ a "x" (f (x i -. (inner /. 2.) +. (Float.of_int j *. (bw +. gap)))); a "y" (f (y v)); a "width" (f bw); a "height" (f (bottom -. y v));
+                     a "fill" (color j) ]
+                   [])
+               keys)
+         cols)
+  in
+  (* The unit follows the largest single value, as Traggo's; a stacked
+     chart's axis reaches the highest stack, as recharts'. *)
+  let axis_max =
+    if stacked then List.fold_left (fun m c -> Float.max m (List.fold_left (fun acc (_, s) -> acc +. s) 0. c.data)) 0. cols
+    else List.fold_left (fun m c -> List.fold_left (fun m (_, s) -> Float.max m s) m c.data) 0. cols
+  in
+  cartesian ~w ~h ~locale ~interval ~total ~line:false ~axis_max cols plot
+
+(* DashboardLineChart.tsx: a line of width 3 per tag value. *)
+let lines ~w ~h ~locale ~interval ~total cols =
+  let plot ~x ~y ~band:_ ~per ~keys ~value ~bottom:_ =
+    List.concat
+      (List.mapi
+         (fun j key ->
+           let pts = List.mapi (fun i c -> (x i, y (value c key /. per))) cols in
+           el "polyline"
+             [ a "points" (String.concat " " (List.map (fun (px, py) -> f px ^ "," ^ f py) pts)); a "fill" "none"; a "stroke" (color j);
+               a "stroke-width" "3" ]
+             []
+           :: [])
+         keys)
+  in
+  let axis_max = List.fold_left (fun m c -> List.fold_left (fun m (_, s) -> Float.max m s) m c.data) 0. cols in
+  cartesian ~w ~h ~locale ~interval ~total ~line:true ~axis_max cols plot
+
+(* DashboardTable.tsx: dates down the side (vertical) or across the top
+   (horizontal), the time of each tag value, and a Total when asked. *)
+let table ~locale ~interval ~total ~vertical cols =
+  let cols =
+    if total then List.map (fun c -> { c with data = c.data @ [ ("Total", List.fold_left (fun acc (_, s) -> acc +. s) 0. c.data) ] }) cols
+    else cols
+  in
+  let keys = match cols with c :: _ -> List.map fst c.data | [] -> [] in
+  let cell c k = <td>(Yuka.text (Duration.pretty (Option.value (List.assoc_opt k c.data) ~default:0.)))</td> in
+  let date c = date_format ~locale interval c.start in
+  <div class_="chart-table">
+    <table class_="table small">
+      (if vertical then
+         Yuka.fragment
+           [
+             <thead><tr><th>"Date"</th>(Yuka.fragment (List.map (fun k -> <th>(Yuka.text k)</th>) keys))</tr></thead>;
+             <tbody>(Yuka.fragment (List.map (fun c -> <tr><td>(Yuka.text (date c))</td>(Yuka.fragment (List.map (cell c) keys))</tr>) cols))</tbody>;
+           ]
+       else
+         Yuka.fragment
+           [
+             <thead><tr><th>"Date"</th>(Yuka.fragment (List.map (fun c -> <th>(Yuka.text (date c))</th>) cols))</tr></thead>;
+             <tbody>(Yuka.fragment (List.map (fun k -> <tr><td>(Yuka.text k)</td>(Yuka.fragment (List.map (fun c -> cell c k) cols))</tr>) keys))</tbody>;
+           ])
+    </table>
+  </div>

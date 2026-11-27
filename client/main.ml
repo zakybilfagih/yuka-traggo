@@ -23,12 +23,18 @@ let setup : unit -> unit =
    the background with the header yuka-autosave, and the server answers the
    page to go to. Only an answer other than the list itself (an error, the
    page to create a tag, or the calendar, which shows the change) is
-   followed, as a client navigation. *)
+   followed, as a client navigation. A GET form with the class autoget
+   (the editable ranges of a dashboard) goes to its URL on each change. *)
 let autosave : (string -> unit) -> unit =
   [%mel.raw
     {|function (go) {
   document.addEventListener("change", function (e) {
     var t = e.target, f = t && (t.form || (t.closest && t.closest("form")));
+    if (f && f.classList.contains("autoget")) {
+      var q = new URLSearchParams(new FormData(f)).toString();
+      go(f.getAttribute("action") + (q ? "?" + q : ""));
+      return;
+    }
     if (!f || !f.classList.contains("autosave")) return;
     var body = new URLSearchParams(new FormData(f));
     fetch(f.action, { method: "POST", body: body, headers: { "yuka-autosave": "1" }, credentials: "same-origin" })
@@ -138,11 +144,55 @@ let calendar : string -> (string -> unit) -> unit -> unit =
   };
 }|}]
 
+(* The drag and resize of the entries of a dashboard in edit mode
+   (react-grid-layout's): the card follows the pointer by whole cells of
+   the grid, and the new place posts as the entry's position. *)
+let dashboard_drag : (string -> unit) -> unit =
+  [%mel.raw
+    {|function (go) {
+  var drag = null;
+  var v = function (el, k) { return parseInt(el.style.getPropertyValue("--" + k), 10) };
+  document.addEventListener("pointerdown", function (e) {
+    var t = e.target, handle = t.closest && t.closest(".glass-drag, .glass-resize");
+    if (!handle || e.button !== 0) return;
+    var grid = handle.closest(".dash-grid"), card = handle.closest(".dash-card");
+    if (!grid || !card) return;
+    e.preventDefault();
+    var mobile = getComputedStyle(grid).getPropertyValue("--cols").trim() === "4";
+    var p = mobile ? "m" : "";
+    var cols = mobile ? 4 : 20, r = grid.getBoundingClientRect(), gap = 10;
+    var cw = (r.width - 20 - gap * (cols - 1)) / cols + gap;
+    drag = { card: card, grid: grid, resize: handle.classList.contains("glass-resize"), x0: e.clientX, y0: e.clientY, cw: cw, rh: 60,
+             p: p, cols: cols, start: { x: v(card, p + "x"), y: v(card, p + "y"), w: v(card, p + "w"), h: v(card, p + "h") }, now: null };
+    card.classList.add("dragging");
+  });
+  document.addEventListener("pointermove", function (e) {
+    if (!drag) return;
+    var dx = Math.round((e.clientX - drag.x0) / drag.cw), dy = Math.round((e.clientY - drag.y0) / drag.rh), s = drag.start, n;
+    if (drag.resize) n = { x: s.x, y: s.y, w: Math.max(1, Math.min(drag.cols - s.x + 1, s.w + dx)), h: Math.max(2, s.h + dy) };
+    else n = { x: Math.max(1, Math.min(drag.cols - s.w + 1, s.x + dx)), y: Math.max(1, s.y + dy), w: s.w, h: s.h };
+    ["x", "y", "w", "h"].forEach(function (k) { drag.card.style.setProperty("--" + drag.p + k, n[k]) });
+    drag.now = n;
+  });
+  document.addEventListener("pointerup", function () {
+    if (!drag) return;
+    var d = drag; drag = null;
+    d.card.classList.remove("dragging");
+    if (!d.now) return;
+    var body = new URLSearchParams({ view: d.p ? "mobile" : "desktop", x: d.now.x - 1, y: d.now.y - 1, w: d.now.w, h: d.now.h,
+                                     back: location.pathname + location.search });
+    fetch("/ui/entries/" + d.card.dataset.entry + "/pos", { method: "POST", body: body, headers: { "yuka-autosave": "1" }, credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.text() : Promise.reject(r.status) })
+      .then(go, function () { location.reload() });
+  });
+}|}]
+
 let go url = Yuka.Browser.navigate ~replace:true ~keep_scroll:true url
 
 let () =
   setup ();
   autosave go;
+  dashboard_drag go;
   Platform.calendar := calendar;
   Platform.now := now;
   Platform.every := every;
