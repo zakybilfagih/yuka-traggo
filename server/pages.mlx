@@ -352,11 +352,8 @@ let tag_remove_dialog ~session ~tag ~key ~alert () = tag_remove_view Overlay ~se
    spans by day. Each card is a form that the page's script saves on each
    change (client/main.ml); without JavaScript it has a Save button. *)
 
-let local_input ~name ~label value =
-  <label class_="time-field">
-    <span>(Yuka.text label)</span>
-    <input type_=`datetime_local name value aria_label=label />
-  </label>
+let local_input = Span_card.local_input
+let op_button = Span_card.op_button
 
 (* A start or end: DateTimeSelector.tsx, Native or Fancy as the user's
    setting; the Fancy island renders the native input without JS. *)
@@ -383,63 +380,28 @@ let tag_field ?span ~tags ~name ~id ~value () =
     ]
 
 
-(* A button of a form's menu, as the menu item it shows. *)
-let op_button ~op label = <button type_=`submit name="op" value=op class_="menu-item">(Yuka.text label)</button>
-
-(* A time span as a card of the list, and of the calendar, which gives
-   [back], its URL. One form (Actions.span_save), saved on each change
-   (the autosave of client/main.ml); Stop, Continue and Delete are its
-   buttons. Its first button is Save, the one Enter presses, which shows
-   only without JavaScript. *)
+(* A time span's card (Span_card), with its islands placed in
+   <Yuka.Client>. [back]: the calendar's URL, for its popup. *)
 let span_card ?back ~settings ~tag_defs ~notes (sp : Traggo_core.Model.time_span) =
-  let open Traggo_core in
-  let form = "span-" ^ string_of_int sp.id in
-  (* TimeSpan.tsx: the date shows when the span ends on another date. *)
-  let show_date = match sp.end_user with Some e -> Timespan.day e <> Timespan.day sp.start_user | None -> false in
-  let tags = Timespan.tags_to_string sp.span_tags in
-  let show_notes = sp.note <> "" || notes = Some sp.id in
-  <div class_="paper span-card" data_span=(string_of_int sp.id)>
-    (post_form ~class_:"span-form autosave" ~action:"span_save" ~key:form
-       (Yuka.fragment
-          [
-            hidden "id" (string_of_int sp.id);
-            back_input back;
-            <button type_=`submit class_="button text save-button">"Save"</button>;
-            <div class_="span-row">
-              <div class_="span-tags">
-                (tag_field ~span:sp.id ~tags:tag_defs ~name:"tags" ~id:(form ^ "-tags") ~value:tags ())
-              </div>
-              <div class_="span-times">
-                (date_field ~settings ~name:"start" ~label:"start" ~id:(form ^ "-start") ~show_date (Timespan.to_local sp.start_user))
-                (match sp.end_user with
-                 | Some e -> date_field ~settings ~name:"end_" ~label:"end" ~id:(form ^ "-end") ~show_date (Timespan.to_local e)
-                 | None -> <button type_=`submit name="op" value="stop" class_="button text">"Stop"</button>)
-                (match sp.end_utc with
-                 | Some e -> <span class_="duration" title="The amount of time between from and to">(Yuka.text (Duration.text (e -. sp.start_utc)))</span>
-                 | None -> <Yuka.Client><Elapsed since=sp.start_utc /></Yuka.Client>)
-              </div>
-              <Yuka.Client>
-                <More_menu>
-                  (Yuka.fragment
-                     [
-                       (if sp.end_utc <> None then op_button ~op:"continue" "Continue" else Yuka.empty);
-                       <a class_="menu-item" href=(Routes.timesheet_list ~prefill:tags ()) data_yuka_transition="off">"Copy tags"</a>;
-                       (* TimeSpan.tsx's Show Notes toggles the note field
-                          (client/main.ml); without JavaScript it loads the
-                          list with the note shown, or hidden. *)
-                       <a class_="menu-item notes-toggle" data_yuka_transition="off"
-                         href=(if show_notes then Routes.timesheet_list () else Routes.timesheet_list ~notes:sp.id ())>"Show Notes"</a>;
-                       op_button ~op:"delete" "Delete";
-                     ])
-                </More_menu>
-              </Yuka.Client>
-            </div>;
-            <label class_="standard-field note-field" hidden=(not show_notes)>
-              <span>"Note"</span>
-              <textarea name="note" class_="standard-input" rows=1>(Yuka.text sp.note)</textarea>
-            </label>;
-          ]))
-  </div>
+  let islands : _ Span_card.islands =
+    {
+      form = (fun ~key children -> post_form ~class_:"span-form autosave" ~action:"span_save" ~key children);
+      tag_field = (fun ~span ~id ~value -> tag_field ~span ~tags:tag_defs ~name:"tags" ~id ~value ());
+      date_field = (fun ~name ~label ~id ~show_date value -> date_field ~settings ~name ~label ~id ~show_date value);
+      elapsed = (fun since -> <Yuka.Client><Elapsed since /></Yuka.Client>);
+      menu = (fun children -> <Yuka.Client><More_menu>children</More_menu></Yuka.Client>);
+    }
+  in
+  Span_card.view islands ?back ~notes
+    {
+      id = sp.id;
+      start = sp.start_user;
+      end_ = sp.end_user;
+      start_utc = sp.start_utc;
+      end_utc = sp.end_utc;
+      tags = Traggo_core.Timespan.tags_to_string sp.span_tags;
+      note = sp.note;
+    }
 
 let timesheet_list ~(session : Ui.session) ~(timesheet : Loaders.timesheet) ~pages ~manual ~notes ~prefill ~alert () =
   let t = timesheet in
@@ -491,8 +453,9 @@ let timesheet_list ~(session : Ui.session) ~(timesheet : Loaders.timesheet) ~pag
         (let pending ~kind ~heading =
            <Yuka.Client>
              <Pending_cards kind heading timers=(List.map (fun (sp : Model.time_span) -> sp.id) t.timers)
-               tags=(List.map (fun (d : Model.tag) -> (d.key, d.color)) t.tag_defs)
-               locale=(Locale.to_string settings.date_locale) fancy=(settings.input_style = Fancy) offset=t.offset />
+               tags=(List.map (fun (d : Model.tag) -> (d.key, d.color, d.usages)) t.tag_defs)
+               locale=(Locale.to_string settings.date_locale) fancy=(settings.input_style = Fancy) first_day=settings.first_day
+               offset=t.offset />
            </Yuka.Client>
          in
          let today_heading = Timespan.heading ~locale:settings.date_locale ~today wall_now in

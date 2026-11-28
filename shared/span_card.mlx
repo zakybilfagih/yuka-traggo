@@ -1,0 +1,96 @@
+(* A time span as a card of the timesheet list and of the calendar's popup
+   (TimeSpan.tsx), for the server's pages and for the pending cards of
+   Pending_cards, so both look the same. The card holds islands (the
+   form, the tag field, the Fancy dates, the elapsed time, the menu): the
+   server places each in <Yuka.Client>, while an island renders them
+   itself, so the caller gives them in [islands].
+
+   On the server it is one form (Actions.span_save), saved on each change
+   (the autosave of client/main.ml); Stop, Continue and Delete are its
+   buttons. Its first button is Save, the one Enter presses, which shows
+   only without JavaScript. A [pending] card is inert: it shows a change
+   that waits for the server. *)
+
+(** [start] and [end_]: wall-clock seconds; [start_utc] and [end_utc]:
+    UTC seconds. [tags]: "key:value key:value". *)
+type span = {
+  id : int;
+  start : float;
+  end_ : float option;
+  start_utc : float;
+  end_utc : float option;
+  tags : string;
+  note : string;
+}
+
+type 'k islands = {
+  form : key:string -> 'k Yuka.element -> 'k Yuka.element;
+  tag_field : span:int -> id:string -> value:string -> 'k Yuka.element;
+  date_field : name:string -> label:string -> id:string -> show_date:bool -> string -> 'k Yuka.element;
+  elapsed : float -> 'k Yuka.element;
+  menu : 'k Yuka.element -> 'k Yuka.element;
+}
+
+(** A wall-clock time as a datetime-local value ("2026-11-27T09:00"). *)
+let local t =
+  let d = Locale.of_time t in
+  Printf.sprintf "%04d-%02d-%02dT%02d:%02d" d.year d.month d.day d.hour d.minute
+
+let day t = int_of_float (Float.floor (t /. 86400.))
+
+(** The native datetime input (the Native input style, and the Fancy
+    field without JavaScript). *)
+let local_input ~name ~label value =
+  <label class_="time-field">
+    <span>(Yuka.text label)</span>
+    <input type_=`datetime_local name value aria_label=label />
+  </label>
+
+(* A button of the form's menu, as the menu item it shows. *)
+let op_button ~op label = <button type_=`submit name="op" value=op class_="menu-item">(Yuka.text label)</button>
+
+(** [back]: the page to come back to (the calendar's). [notes]: the span
+    whose note field shows without a note (?notes=). *)
+let view (i : 'k islands) ?(pending = false) ?back ~notes (sp : span) : 'k Yuka.element =
+  let form = "span-" ^ string_of_int sp.id in
+  (* TimeSpan.tsx: the date shows when the span ends on another date. *)
+  let show_date = match sp.end_ with Some e -> day e <> day sp.start | None -> false in
+  let show_notes = sp.note <> "" || notes = Some sp.id in
+  <div class_=(if pending then "paper span-card pending" else "paper span-card") data_span=(string_of_int sp.id) inert=pending
+    ?aria_busy=(if pending then Some true else None)>
+    (i.form ~key:form
+       (Yuka.fragment
+          [
+            <input type_=`hidden name="id" value=(string_of_int sp.id) />;
+            (match back with Some b -> <input type_=`hidden name="back" value=b /> | None -> Yuka.empty);
+            <button type_=`submit class_="button text save-button">"Save"</button>;
+            <div class_="span-row">
+              <div class_="span-tags">(i.tag_field ~span:sp.id ~id:(form ^ "-tags") ~value:sp.tags)</div>
+              <div class_="span-times">
+                (i.date_field ~name:"start" ~label:"start" ~id:(form ^ "-start") ~show_date (local sp.start))
+                (match sp.end_ with
+                 | Some e -> i.date_field ~name:"end_" ~label:"end" ~id:(form ^ "-end") ~show_date (local e)
+                 | None -> <button type_=`submit name="op" value="stop" class_="button text">"Stop"</button>)
+                (match sp.end_utc with
+                 | Some e -> <span class_="duration" title="The amount of time between from and to">(Yuka.text (Duration.text (e -. sp.start_utc)))</span>
+                 | None -> i.elapsed sp.start_utc)
+              </div>
+              (i.menu
+                 (Yuka.fragment
+                    [
+                      (if sp.end_utc <> None then op_button ~op:"continue" "Continue" else Yuka.empty);
+                      <a class_="menu-item" href=(Routes.timesheet_list ~prefill:sp.tags ()) data_yuka_transition="off">"Copy tags"</a>;
+                      (* TimeSpan.tsx's Show Notes toggles the note field
+                         (client/main.ml); without JavaScript it loads the
+                         list with the note shown, or hidden. *)
+                      <a class_="menu-item notes-toggle" data_yuka_transition="off"
+                        href=(if show_notes then Routes.timesheet_list () else Routes.timesheet_list ~notes:sp.id ())>"Show Notes"</a>;
+                      op_button ~op:"delete" "Delete";
+                    ]))
+            </div>;
+            <label class_="standard-field note-field" hidden=(not show_notes)>
+              <span>"Note"</span>
+              <textarea name="note" class_="standard-input" rows=1>(Yuka.text sp.note)</textarea>
+            </label>;
+          ]))
+  </div>

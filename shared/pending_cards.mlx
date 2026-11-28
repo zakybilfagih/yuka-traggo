@@ -4,65 +4,38 @@
    remove; with [kind] "today", the spans that Stop ends, on top of today's.
    [heading]: shown above the cards when the page has none for them.
    [timers]: the ids of the page's running timers, whose heading the style
-   hides when none is left. [tags]: (key, color) of the user's tags.
-   [offset]: of the user's time zone, in seconds. The cards look as the
-   page's span cards, with no form: the page that the save brings replaces
-   them. *)
+   hides when none is left. [tags]: (key, color, usages) of the user's
+   tags. [locale], [fancy] and [first_day]: the user's date settings.
+   [offset]: of the user's time zone, in seconds. The cards are Span_card's,
+   inert: the page that the save brings replaces them. *)
 
-let card ~tags ~locale ~fancy ~offset ~start ~end_ tag_text =
+(* The pending card: Span_card's, with its islands rendered here. It has
+   no form: the change has been sent. *)
+let card ~tags ~locale ~fancy ~first_day ~offset ~id ~start_utc ~end_utc ~note tag_text =
   let wall t = t +. Float.of_int offset in
-  let chip t =
-    let key = match String.index_opt t ':' with Some i -> String.sub t 0 i | None -> t in
-    let c = Option.value (List.assoc_opt key tags) ~default:"gray" in
-    <button type_=`button class_="chip" tabindex=(-1) style=("background:" ^ c ^ ";color:" ^ Color.text_on c)>(Yuka.text t)</button>
+  let islands : Yuka.client Span_card.islands =
+    {
+      form = (fun ~key:_ children -> <div class_="span-form">children</div>);
+      tag_field = (fun ~span:_ ~id ~value -> <Tag_input name="tags" id value tags span=None />);
+      date_field =
+        (fun ~name ~label ~id ~show_date value ->
+          if fancy then <Date_input name id value label show_date locale=(Locale.to_string locale) first_day />
+          else Span_card.local_input ~name ~label value);
+      elapsed = (fun since -> <Elapsed since />);
+      menu = (fun children -> <More_menu>children</More_menu>);
+    }
   in
-  let field label t =
-    if fancy then
-      let fmt = Locale.input_format locale ~show_date:false in
-      <div class_="fancy-date">
-        <button type_=`button class_="icon-button" tabindex=(-1) aria_label=("Pick " ^ label)>(Icons.svg Icons.event)</button>
-        <label class_="time-field fancy">
-          <span>(Yuka.text label)</span>
-          <input aria_label=label readonly=true tabindex=(-1) size=(String.length fmt + 1) value=(Locale.format locale fmt (wall t)) />
-        </label>
-      </div>
-    else
-      <label class_="time-field">
-        <span>(Yuka.text label)</span>
-        <input type_=`datetime_local aria_label=label readonly=true tabindex=(-1) value=(Locale.format locale Date_input.local_format (wall t)) />
-      </label>
-  in
-  <div class_="paper span-card pending" aria_busy=true>
-    <div class_="span-form">
-      <div class_="span-row">
-        <div class_="span-tags">
-          <div class_="tag-input">
-            (Yuka.fragment (List.map chip (List.filter (( <> ) "") (String.split_on_char ' ' tag_text))))
-            <input class_="tag-text" placeholder="Enter Tags" aria_label="Tags" readonly=true tabindex=(-1) />
-          </div>
-        </div>
-        <div class_="span-times">
-          (field "start" start)
-          (match end_ with
-           | Some e ->
-               Yuka.fragment
-                 [ field "end" e; <span class_="duration" title="The amount of time between from and to">(Yuka.text (Duration.text (e -. start)))</span> ]
-           | None ->
-               Yuka.fragment [ <button type_=`button class_="button text" tabindex=(-1)>"Stop"</button>; <Elapsed since=start /> ])
-        </div>
-        <div class_="more-menu"><span class_="icon-button">(Icons.svg Icons.more)</span></div>
-      </div>
-    </div>
-  </div>
+  Span_card.view islands ~pending:true ~notes:None
+    { id; start = wall start_utc; end_ = Option.map wall end_utc; start_utc; end_utc; tags = tag_text; note }
 
-let[@client] make ~(kind : string) ~(heading : string) ~(timers : int list) ~(tags : (string * string) list)
-    ~(locale : string) ~(fancy : bool) ~(offset : int) () =
+let[@client] make ~(kind : string) ~(heading : string) ~(timers : int list) ~(tags : (string * string * int) list)
+    ~(locale : string) ~(fancy : bool) ~(first_day : int) ~(offset : int) () =
   let locale = Locale.of_string locale in
   (* The changes that had succeeded when this page came: it shows them. *)
   let shown = List.filter (fun (e : Pending.entry) -> e.ok) (Yuka.State.peek Pending.entries) in
   Yuka.Effect.after Pending.settle;
   let waiting () = List.filter (fun e -> not (List.memq e shown)) (Yuka.State.get Pending.entries) in
-  let card = card ~tags ~locale ~fancy ~offset in
+  let card = card ~tags ~locale ~fancy ~first_day ~offset in
   let style () =
     let gone =
       List.filter_map (fun (e : Pending.entry) -> match e.change with Deleted id | Stopped { id; _ } -> Some id | Started _ -> None) (waiting ())
@@ -75,14 +48,16 @@ let[@client] make ~(kind : string) ~(heading : string) ~(timers : int list) ~(ta
   let cards () =
     List.rev
       (List.filter_map
-         (fun (e : Pending.entry) ->
+         (fun (n, (e : Pending.entry)) ->
+           (* Negative ids, so the ids in a card differ from the page's. *)
+           let id = -n - 1 in
            match (kind, e.change) with
-           | "timers", Started { tags; at } -> Some (card ~start:at ~end_:None tags)
-           | "today", Stopped { tags; start; at; _ } ->
-               let start = Option.value (Date_input.of_local start) ~default:(at +. Float.of_int offset) -. Float.of_int offset in
-               Some (card ~start ~end_:(Some at) tags)
+           | "timers", Started { tags; note; at } -> Some (card ~id ~start_utc:at ~end_utc:None ~note tags)
+           | "today", Stopped { tags; note; start; at; _ } ->
+               let start_utc = Option.value (Date_input.of_local start) ~default:(at +. Float.of_int offset) -. Float.of_int offset in
+               Some (card ~id ~start_utc ~end_utc:(Some at) ~note tags)
            | _ -> None)
-         (waiting ()))
+         (List.mapi (fun n e -> (n, e)) (waiting ())))
   in
   Yuka.fragment
     [
