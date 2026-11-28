@@ -35,11 +35,12 @@ test: ## Run the API tests
 # The bundle goes in dist/, outside _build, so that a dune build does not delete
 # the files of a running server. The server serves it while dist/meta.json exists.
 .PHONY: bundle
-bundle: build ## Bundle the client with esbuild in dist/, served instead of the module tree
+bundle: build ## Bundle the client and minify the stylesheet with esbuild in dist/, served instead of the module tree
 	rm -rf dist && mkdir -p dist/client
 	cd dist/client && $(CURDIR)/node_modules/.bin/esbuild $(CURDIR)/_build/default/client/out/client/main.js \
 	  --bundle --minify --format=esm --splitting --outdir=bundle --metafile=../meta.json \
 	  --define:__YUKA_DEV__=false --log-level=warning
+	$(CURDIR)/node_modules/.bin/esbuild static/style.css --minify --outfile=dist/style.css --log-level=warning
 
 .PHONY: serve
 serve: bundle ## Serve the bundle on PORT (YUKA_SECRET must be set)

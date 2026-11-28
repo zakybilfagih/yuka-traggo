@@ -70,7 +70,7 @@ Open http://localhost:3030 and sign in as `admin` / `admin`.
 | `make init` | Create the switch and install the dependencies |
 | `make build` | Build the server and the client |
 | `make test` | Run the tests |
-| `make bundle` | Bundle the client with esbuild into `dist/` |
+| `make bundle` | Bundle the client and minify the stylesheet with esbuild into `dist/` |
 | `make serve` | Bundle, then serve on `PORT` (default 3030) |
 | `make serve-modules` | Serve the unbundled module tree |
 | `make dev` | Rebuild, restart and reload on change |
@@ -99,6 +99,17 @@ The default user is created when the database has no user. Yuka's variables:
   those over plain HTTP only on `localhost`.
 - `YUKA_ROOT`: the directory that holds `_build/`, `dist/` and `static/`
   (default the working directory).
+
+### Caching
+
+With `dist/` from `make bundle`, the server serves the esbuild bundle: its
+chunks have a hash in their names and are cached for a year (`immutable`),
+and the entry `main.js` is `no-cache`. The stylesheet, `dist/style.css`
+minified (else `static/style.css`), is served at
+`/_yuka/css/style-HASH.css`, with a hash of its text, also cached for a
+year. Pages are `no-store`. yuka-server does not compress responses. In dev
+(`YUKA_DEV=1`) the stylesheet is `/static/style.css`, read on each
+request, so an edit shows without a restart.
 
 ## Deploy
 

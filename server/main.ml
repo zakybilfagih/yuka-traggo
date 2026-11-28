@@ -41,7 +41,15 @@ let () =
     | Error message -> fatal message
   in
   let yuka_config =
-    Yuka.Server.config ~assets ~public:[ ("/static", file "static") ] ~styles:[ "/static/style.css" ] ~dev ()
+    (* The stylesheet: in dev from static/, so an edit shows without a
+       restart; else at a name with a hash of its text, which Yuka serves
+       as immutable: dist/style.css, which `make bundle` minifies, or
+       static/style.css. *)
+    if dev then Yuka.Server.config ~assets ~public:[ ("/static", file "static") ] ~styles:[ "/static/style.css" ] ~dev ()
+    else
+      let css = read (file (if Sys.file_exists (file "dist/style.css") then "dist/style.css" else "static/style.css")) in
+      let name = "style-" ^ String.sub (Digest.to_hex (Digest.string css)) 0 12 ^ ".css" in
+      Yuka.Server.config ~assets ~css:[ (name, css) ] ~styles:[ "/_yuka/css/" ^ name ] ~dev ()
   in
   Ui.secure := Sys.getenv_opt "YUKA_SECURE" = Some "1";
   let sessions = Yuka_server.sessions ~secure:!Ui.secure ~secret () in
