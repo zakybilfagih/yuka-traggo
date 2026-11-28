@@ -406,9 +406,13 @@ let test_calendar () =
   Alcotest.(check bool) "untagged" true (content ~start:0. ~end_:600. ~has_end:true ~title:"" = Single_date);
   Alcotest.(check string) "date line" "2:00 PM - 4:30 PM" (date_line ~locale:App_shared.Locale.American ~start:50400. ~end_:59400. ~has_end:true);
   Alcotest.(check string) "timer line" "8:00 PM - now" (date_line ~locale:App_shared.Locale.American ~start:72000. ~end_:84540. ~has_end:false);
-  Alcotest.(check (list (pair int int))) "lanes"
-    [ (0, 2); (1, 2); (0, 2); (0, 1); (0, 2); (1, 2) ]
-    (lanes [ (0., 10.); (5., 15.); (12., 20.); (30., 40.); (50., 50.); (50., 60.) ]);
+  (* FullCalendar 4: A, B and C start one after the other and overlap; D
+     overlaps nothing. As Traggo shows 12:58, 12:59 and 1:00 PM. *)
+  Alcotest.(check (list string)) "layout"
+    [ "0.0000 0.3333 0 pressed"; "0.3333 0.0000 1 pressed"; "0.6667 0.0000 2 free"; "0.0000 0.0000 0 free" ]
+    (List.map
+       (fun (l, r, lv, p) -> Printf.sprintf "%.4f %.4f %d %s" l r lv (if p then "pressed" else "free"))
+       (layout [ (0., 10.); (1., 10.); (2., 3.); (20., 30.) ]));
   Alcotest.(check (list string)) "timeRunningCalendar" [ "<1m"; "16m"; "1h"; "2h 30m"; "3h 29m" ]
     (List.map App_shared.Duration.calendar [ 59.; 1000.; 3600.; 9000.; 12540. ])
 

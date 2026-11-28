@@ -519,7 +519,7 @@ let cal_url ?span ~view date =
     ?view:(match view with Week -> None | v -> Some (view_to_string v))
     ~date:(date_to_string date) ?span ()
 
-let cal_event ~locale ~dark ~back ~link ~now_wall ~now (sp : Traggo_core.Model.time_span) (lane, lanes) (a, b) =
+let cal_event ~locale ~dark ~back ~link ~now_wall ~now (sp : Traggo_core.Model.time_span) (left, right, level, pressed) (a, b) =
   let open Traggo_core in
   let has_end = sp.end_user <> None in
   let start = sp.start_user and end_ = Option.value sp.end_user ~default:now_wall in
@@ -548,14 +548,16 @@ let cal_event ~locale ~dark ~back ~link ~now_wall ~now (sp : Traggo_core.Model.t
     | Clamp n -> [ clamp n ]
     | Date_clamp n -> [ date; <br />; clamp n ]
   in
-  let width = 100. /. Float.of_int lanes in
+  (* FullCalendar's event container keeps 2px on the left and 2.5% on the
+     right of the column. *)
   let style =
-    Printf.sprintf "top:%s;height:%s;left:calc(%.3f%% + 2px);width:calc(%.3f%% - 4px);background:%s;border-color:%s;color:%s" (px a)
-      (px (b -. a)) (Float.of_int lane *. width) width bg border (Color.contrast_text bg)
+    Printf.sprintf
+      "top:%s;height:%s;left:calc(2px + %.4f * (97.5%% - 2px));right:calc(2.5%% + %.4f * (97.5%% - 2px) + %dpx);z-index:%d;background:%s;border-color:%s;color:%s"
+      (px a) (px (b -. a)) left right (if pressed then 20 else 0) (level + 1) bg border (Color.contrast_text bg)
   in
   Yuka.element "div"
     [
-      Yuka.attr "class" (if has_end then "cal-event" else "cal-event running");
+      Yuka.attr "class" ((if has_end then "cal-event" else "cal-event running") ^ if level > 0 then " inset" else "");
       Yuka.attr "style" style;
       Yuka.attr "data-id" (string_of_int sp.id);
       Yuka.attr "data-start" (Printf.sprintf "%.0f" start);
@@ -597,9 +599,16 @@ let timesheet_calendar ~(session : Ui.session) ~(calendar : Loaders.calendar) ~v
               let end_ = Option.value sp.end_user ~default:now_wall in
               Option.map (fun seg -> (sp, seg)) (Calendar.segment ~start:sp.start_user ~end_ d))
             c.spans
-          |> List.stable_sort (fun (_, (a, b)) (_, (a', b')) -> compare (a, -.b) (a', -.b'))
+          (* FullCalendar's eventOrder "start,-duration,allDay,title", of
+             the whole span, so a span from the day before comes first. *)
+          |> List.stable_sort (fun ((sp : Model.time_span), _) ((sp' : Model.time_span), _) ->
+                 let key (s : Model.time_span) =
+                   let e = Option.value s.end_user ~default:now_wall in
+                   (s.start_user, -.(e -. s.start_user), String.concat " " (List.map (fun (k, v) -> k ^ ":" ^ v) s.span_tags))
+                 in
+                 compare (key sp) (key sp'))
         in
-        let placed = Calendar.lanes (List.map snd segs) in
+        let placed = Calendar.layout (List.map snd segs) in
         let events =
           List.map2
             (fun (sp, seg) l ->

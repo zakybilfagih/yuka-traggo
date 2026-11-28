@@ -103,38 +103,51 @@ let content ~start ~end_ ~has_end ~title =
 
 let date_line ~locale ~start ~end_ ~has_end = lt ~locale start ^ " - " ^ if has_end then lt ~locale end_ else "now"
 
-(** FullCalendar's placement of events that overlap on a day: each gets a
-    lane, and all events of a group that overlaps get the group's count of
-    lanes. [segs]: (start, end) sorted by start; the result is in the same
-    order. An event without length still takes a lane. *)
-let lanes segs =
+(** FullCalendar 4's placement of the events of a day (timegrid's
+    computeSegHorizontals, with slotEventOverlap): each event takes the
+    first level where it overlaps nothing, and the events that overlap it
+    on later levels cascade to its right. [segs]: (start, end) sorted by
+    start, then longest first; the result is in the same order:
+    [(left, right, level, pressed)], [left] and [right] the fractions of
+    the column left free on each side, [level] from 0 (the z-index is
+    level + 1, and a level above 0 has a shadow), [pressed] when events
+    overlap it to its right (FullCalendar then keeps 20px free for its
+    resizer). As FullCalendar 4, the forward events are not sorted
+    (its sortForwardSegs drops its result), and an event without length
+    overlaps only the events around it. *)
+let layout segs =
   let arr = Array.of_list segs in
   let n = Array.length arr in
-  let lane = Array.make n 0 and count = Array.make n 1 in
-  let members = ref [] and ends = ref [||] and group_end = ref neg_infinity in
-  let finish () =
-    let k = Array.length !ends in
-    List.iter (fun j -> count.(j) <- k) !members
+  let collide i j =
+    let a, b = arr.(i) and c, d = arr.(j) in
+    b > c && a < d
   in
-  Array.iteri
-    (fun i (s, e) ->
-      let e = Float.max e (s +. 1.) in
-      if s >= !group_end then (
-        finish ();
-        members := [];
-        ends := [||]);
-      let rec free l = if l = Array.length !ends then None else if !ends.(l) <= s then Some l else free (l + 1) in
-      let l =
-        match free 0 with
-        | Some l -> l
-        | None ->
-            ends := Array.append !ends [| e |];
-            Array.length !ends - 1
-      in
-      !ends.(l) <- e;
-      lane.(i) <- l;
-      members := i :: !members;
-      group_end := Float.max !group_end e)
-    arr;
-  finish ();
-  List.init n (fun i -> (lane.(i), count.(i)))
+  let level = Array.make n 0 and levels = ref [||] in
+  for i = 0 to n - 1 do
+    let rec find l = if l = Array.length !levels || not (List.exists (collide i) !levels.(l)) then l else find (l + 1) in
+    let l = find 0 in
+    if l = Array.length !levels then levels := Array.append !levels [| [] |];
+    !levels.(l) <- !levels.(l) @ [ i ];
+    level.(i) <- l
+  done;
+  let nlevels = Array.length !levels in
+  let forward =
+    Array.init n (fun i ->
+        List.concat (List.init (nlevels - level.(i) - 1) (fun k -> List.filter (collide i) !levels.(level.(i) + 1 + k))))
+  in
+  let fwd = Array.make n nan and back = Array.make n nan in
+  let rec place i series_pressure series_coord =
+    if Float.is_nan fwd.(i) then begin
+      (match forward.(i) with
+       | [] -> fwd.(i) <- 1.
+       | f :: _ ->
+           place f (series_pressure + 1) series_coord;
+           fwd.(i) <- back.(f));
+      back.(i) <- fwd.(i) -. ((fwd.(i) -. series_coord) /. Float.of_int (series_pressure + 1));
+      List.iter (fun f -> place f 0 fwd.(i)) forward.(i)
+    end
+  in
+  if nlevels > 0 then List.iter (fun i -> place i 0 0.) !levels.(0);
+  List.init n (fun i ->
+      let f = Float.min 1. (back.(i) +. ((fwd.(i) -. back.(i)) *. 2.)) in
+      (back.(i), 1. -. f, level.(i), forward.(i) <> []))
