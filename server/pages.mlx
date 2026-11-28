@@ -86,7 +86,13 @@ let icon_submit ~title icon =
     [ Yuka.attr "type" "submit"; Yuka.attr "class" "icon-button"; Yuka.attr "title" title; Yuka.attr "aria-label" title ]
     [ Icons.svg icon ]
 
-let icon_link ~title href icon = <a class_="icon-button" href title aria_label=title>(Icons.svg icon)</a>
+(* [in_place]: a change of the page shown, as editing a row of a table in
+   Traggo's state: the scroll stays, the history entry is replaced, and no
+   view transition runs. *)
+let icon_link ?(in_place = false) ~title href icon =
+  if in_place then
+    <a class_="icon-button" href title aria_label=title data_yuka_keep_scroll="" data_yuka_replace="" data_yuka_transition="off">(Icons.svg icon)</a>
+  else <a class_="icon-button" href title aria_label=title>(Icons.svg icon)</a>
 
 (* devices/DevicesPage.tsx. Editing a row is ?edit=ID: the row becomes
    one form (edit_row), so the page works without JavaScript. *)
@@ -110,7 +116,7 @@ let devices ~(session : Ui.session) ~(devices : Traggo_core.Model.device list) ~
               cell (Yuka.text (Locale.from_now session.settings.date_locale ~now d.created_at));
               cell (device_type_select ~selected:d.type_ ());
               cell (Yuka.text (Locale.from_now session.settings.date_locale ~now d.active_at));
-              cell ~class_:"cell actions" (Yuka.fragment [ icon_submit ~title:"Save" Icons.done_; icon_link ~title:"Cancel" (Routes.devices ()) Icons.close ]);
+              cell ~class_:"cell actions" (Yuka.fragment [ icon_submit ~title:"Save" Icons.done_; icon_link ~in_place:true ~title:"Cancel" (Routes.devices ()) Icons.close ]);
             ]
         else
           <tr class_=(if current then "selected" else "")>
@@ -120,7 +126,7 @@ let devices ~(session : Ui.session) ~(devices : Traggo_core.Model.device list) ~
             <td title=(Traggo_core.Model.device_type_to_string d.type_)>(Yuka.text (device_type_text d.type_))</td>
             active
             <td class_="actions">
-              (icon_link ~title:"Edit" (Routes.devices ~edit:d.id ()) Icons.edit)
+              (icon_link ~in_place:true ~title:"Edit" (Routes.devices ~edit:d.id ()) Icons.edit)
               (act ~target:(Device_delete d.id) (icon_submit ~title:"Delete" Icons.delete))
             </td>
           </tr>
@@ -215,7 +221,7 @@ let users ~(session : Ui.session) ~(users : Traggo_core.Model.user list) ~edit ~
               cell (input ~name:"name" ~label:"Name" ~value:u.name ~autofocus:true ());
               cell (input ~type_:"password" ~name:"pass" ~label:"Password" ~placeholder:"use old password" ());
               cell (checkbox ~name:"admin" ~label:"Admin" ~checked:u.admin ());
-              cell ~class_:"cell actions" (Yuka.fragment [ icon_submit ~title:"Save" Icons.done_; icon_link ~title:"Cancel" (Routes.users ()) Icons.close ]);
+              cell ~class_:"cell actions" (Yuka.fragment [ icon_submit ~title:"Save" Icons.done_; icon_link ~in_place:true ~title:"Cancel" (Routes.users ()) Icons.close ]);
             ]
         else
           <tr class_=(if current then "selected" else "")>
@@ -224,7 +230,7 @@ let users ~(session : Ui.session) ~(users : Traggo_core.Model.user list) ~edit ~
             <td>"********"</td>
             <td>(Yuka.text (if u.admin then "Yes" else "No"))</td>
             <td class_="actions">
-              (icon_link ~title:"Edit" (Routes.users ~edit:u.id ()) Icons.edit)
+              (icon_link ~in_place:true ~title:"Edit" (Routes.users ~edit:u.id ()) Icons.edit)
               (icon_link ~title:"Delete" (Routes.user_remove ~id:u.id ()) Icons.delete)
             </td>
           </tr>
@@ -296,7 +302,7 @@ let tags ~session:_ ~(tags : Traggo_core.Model.tag list) ~edit ~alert () =
               cell (input ~name:"key" ~label:"Key" ~value:t.key ~autofocus:true ());
               cell ~class_:"cell color-cell" <Yuka.Client><Color_picker color=t.color /></Yuka.Client>;
               cell ~class_:"cell number" (Yuka.text (string_of_int t.usages));
-              cell ~class_:"cell actions" (Yuka.fragment [ icon_submit ~title:"Save" Icons.done_; icon_link ~title:"Cancel" (Routes.tags ()) Icons.close ]);
+              cell ~class_:"cell actions" (Yuka.fragment [ icon_submit ~title:"Save" Icons.done_; icon_link ~in_place:true ~title:"Cancel" (Routes.tags ()) Icons.close ]);
             ]
         else
           <tr>
@@ -304,7 +310,7 @@ let tags ~session:_ ~(tags : Traggo_core.Model.tag list) ~edit ~alert () =
             <td class_="color-cell">(tag_chip ~label:t.color ~color:t.color)</td>
             <td class_="number">(Yuka.text (string_of_int t.usages))</td>
             <td class_="actions">
-              (icon_link ~title:"Edit" (Routes.tags ~edit:t.key ()) Icons.edit)
+              (icon_link ~in_place:true ~title:"Edit" (Routes.tags ~edit:t.key ()) Icons.edit)
               (icon_link ~title:"Delete" (Routes.tag_remove ~key:t.key ()) Icons.delete)
             </td>
           </tr>
@@ -725,14 +731,14 @@ let dashboards ~session:_ ~(dashboards : Traggo_core.Model.Dash.dashboard list) 
               hidden "id" (string_of_int d.id);
               cell (Yuka.text (string_of_int d.id));
               cell (input ~name:"name" ~label:"Name" ~value:d.name ~autofocus:true ());
-              cell ~class_:"cell actions" (Yuka.fragment [ icon_submit ~title:"Save" Icons.done_; icon_link ~title:"Cancel" (Routes.dashboards ()) Icons.close ]);
+              cell ~class_:"cell actions" (Yuka.fragment [ icon_submit ~title:"Save" Icons.done_; icon_link ~in_place:true ~title:"Cancel" (Routes.dashboards ()) Icons.close ]);
             ]
         else
           <tr>
             <td>(Yuka.text (string_of_int d.id))</td>
             <td>(Yuka.text d.name)</td>
             <td class_="actions">
-              (icon_link ~title:"Edit" (Routes.dashboards ~edit:d.id ()) Icons.edit)
+              (icon_link ~in_place:true ~title:"Edit" (Routes.dashboards ~edit:d.id ()) Icons.edit)
               (icon_link ~title:"Delete" (Routes.dashboard_remove ~id:d.id ()) Icons.delete)
             </td>
           </tr>
@@ -899,7 +905,7 @@ let dashboard_page ~(session : Ui.session) ~(dashboard : Loaders.dashboard) ~id:
                  <div class_="edit-glass confirm">
                    <p>"Confirm Deletion"</p>
                    <div class_="glass-confirm-actions">
-                     <a class_="button text" href=(dashboard_url ~edit:true ~mobile board.id)>"Cancel"</a>
+                     <a class_="button text" href=(dashboard_url ~edit:true ~mobile board.id) data_yuka_keep_scroll="" data_yuka_replace="" data_yuka_transition="off">"Cancel"</a>
                      (act ~back:(dashboard_url ~edit:true ~mobile board.id) ~target:(Entry_delete c.entry.id)
                         <button type_=`submit class_="button contained danger" autofocus=true>"Yeah, Delete"</button>)
                    </div>
@@ -908,7 +914,7 @@ let dashboard_page ~(session : Ui.session) ~(dashboard : Loaders.dashboard) ~id:
                  <div class_="edit-glass">
                    <div class_="glass-top">
                      <a class_="glass-edit" href=(Routes.entry_edit ~id:board.id ~entry:c.entry.id ?mobile:(if mobile then Some true else None) ()) title="Edit" aria_label="Edit">(Icons.svg Icons.edit)</a>
-                     <a class_="glass-delete" href=(dashboard_url ~edit:true ~mobile ~confirm:c.entry.id board.id) title="Delete" aria_label="Delete" data_yuka_prefetch="off">(Icons.svg ~size:20 Icons.delete)</a>
+                     <a class_="glass-delete" href=(dashboard_url ~edit:true ~mobile ~confirm:c.entry.id board.id) title="Delete" aria_label="Delete" data_yuka_prefetch="off" data_yuka_keep_scroll="" data_yuka_replace="" data_yuka_transition="off">(Icons.svg ~size:20 Icons.delete)</a>
                    </div>
                    <div class_="glass-drag">
                      <div class_="glass-hint"><b>"drag here"</b><span>"resize on corner"</span></div>
@@ -925,11 +931,11 @@ let dashboard_page ~(session : Ui.session) ~(dashboard : Loaders.dashboard) ~id:
                 (if edit then
                    Yuka.fragment
                      [
-                       <a class_="button outlined" href=(dashboard_url ~edit:true ~mobile:(not mobile) board.id)>(Yuka.text (if mobile then "Desktop View" else "Mobile View"))</a>;
+                       <a class_="button outlined" href=(dashboard_url ~edit:true ~mobile:(not mobile) board.id) data_yuka_keep_scroll="" data_yuka_replace="" data_yuka_transition="off">(Yuka.text (if mobile then "Desktop View" else "Mobile View"))</a>;
                        <a class_="button outlined" href=(Routes.entry_new ~id:board.id ?mobile:(if mobile then Some true else None) ())>"Add Entry"</a>;
                      ]
                  else Yuka.empty)
-                <a class_="button outlined primary" href=(dashboard_url ~edit:(not edit) board.id)>(Yuka.text (if edit then "Exit Editing" else "Edit Dashboard"))</a>
+                <a class_="button outlined primary" href=(dashboard_url ~edit:(not edit) board.id) data_yuka_keep_scroll="" data_yuka_replace="" data_yuka_transition="off">(Yuka.text (if edit then "Exit Editing" else "Edit Dashboard"))</a>
               </div>
             </div>
             <div class_=("dash-grid" ^ (if mobile then " mobile-view" else "") ^ if edit then " editing" else "")
