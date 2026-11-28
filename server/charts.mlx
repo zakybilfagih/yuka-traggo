@@ -9,10 +9,8 @@ module Timemath = Traggo_core.Timemath
 
 let colors = [| "#5DA5DA"; "#60BD68"; "#B2912F"; "#F17CB0"; "#FAA43A"; "#F15854"; "#DECF3F"; "#B276B2"; "#4D4D4D" |]
 let color i = colors.(i mod Array.length colors)
-let el = Yuka.element
-let a = Yuka.attr
 let f x = Printf.sprintf "%.2f" x
-let title text = el "title" [] [ Yuka.text text ]
+let title text = <title>(Yuka.text text)</title>
 
 (** One range of a stat: its start and end, and the seconds of each
     "key:value", in the order of the statistics. *)
@@ -70,9 +68,9 @@ let legend ?(line = false) keys =
   </div>
 
 let svg ~w ~h children =
-  el "svg"
-    [ a "class" "chart-svg"; a "viewBox" (Printf.sprintf "0 0 %d %d" w h); a "preserveAspectRatio" "xMidYMid meet"; a "role" "img" ]
-    children
+  <svg class_="chart-svg" view_box=(Printf.sprintf "0 0 %d %d" w h) preserve_aspect_ratio="xMidYMid meet" role=`img>
+    (Yuka.fragment children)
+  </svg>
 
 (* DashboardPieChart.tsx: the first range, a slice per tag value from 3
    o'clock counterclockwise, and its share in the tooltip. *)
@@ -90,19 +88,16 @@ let pie ~w ~h (col : column) =
           let sweep = s /. total *. 2. *. Float.pi in
           let slice =
             if sweep >= (2. *. Float.pi) -. 1e-9 then
-              el "circle" [ a "cx" (f cx); a "cy" (f cy); a "r" (f r); a "fill" (color i); a "stroke" "#fff" ] [ title (tip key s) ]
+              <circle cx=(f cx) cy=(f cy) r=(f r) fill=(color i) stroke="#fff">(title (tip key s))</circle>
             else
               let x0, y0 = point angle and x1, y1 = point (angle +. sweep) in
-              el "path"
-                [
-                  a "d"
-                    (Printf.sprintf "M%s %sL%s %sA%s %s 0 %d 0 %s %sZ" (f cx) (f cy) (f x0) (f y0) (f r) (f r)
-                       (if sweep > Float.pi then 1 else 0)
-                       (f x1) (f y1));
-                  a "fill" (color i);
-                  a "stroke" "#fff";
-                ]
-                [ title (tip key s) ]
+              <path
+                d=(Printf.sprintf "M%s %sL%s %sA%s %s 0 %d 0 %s %sZ" (f cx) (f cy) (f x0) (f y0) (f r) (f r)
+                     (if sweep > Float.pi then 1 else 0)
+                     (f x1) (f y1))
+                fill=(color i) stroke="#fff">
+                (title (tip key s))
+              </path>
           in
           (angle +. sweep, slice :: acc))
       (0., [])
@@ -134,12 +129,13 @@ let cartesian ~w ~h ~locale ~interval ~total ~line ~axis_max (cols : column list
       (fun t ->
         Yuka.fragment
           [
-            el "line" [ a "x1" (f left); a "x2" (f right); a "y1" (f (y t)); a "y2" (f (y t)); a "class" "chart-grid" ] [];
-            el "text" [ a "x" (f (left -. 6.)); a "y" (f (y t)); a "class" "chart-tick"; a "text-anchor" "end"; a "dominant-baseline" "middle" ]
-              [ Yuka.text (number t ^ short) ];
+            <line x1=(f left) x2=(f right) y1=(f (y t)) y2=(f (y t)) class_="chart-grid" />;
+            <text x=(f (left -. 6.)) y=(f (y t)) class_="chart-tick" text_anchor="end" dominant_baseline="middle">
+              (Yuka.text (number t ^ short))
+            </text>;
           ])
       ticks
-    @ List.mapi (fun i _ -> el "line" [ a "x1" (f (x i)); a "x2" (f (x i)); a "y1" (f top_y); a "y2" (f bottom); a "class" "chart-grid" ] []) cols
+    @ List.mapi (fun i _ -> <line x1=(f (x i)) x2=(f (x i)) y1=(f top_y) y2=(f bottom) class_="chart-grid" />) cols
   in
   (* preserveStartEnd: the first and last labels, and those between that fit. *)
   let label_w = List.fold_left (fun m c -> max m (String.length (label c))) 0 cols * 7 in
@@ -148,9 +144,10 @@ let cartesian ~w ~h ~locale ~interval ~total ~line ~axis_max (cols : column list
     List.mapi
       (fun i c ->
         if i = 0 || i = n - 1 || (i mod every = 0 && n - 1 - i >= every) then
-          el "text"
-            [ a "x" (f (x i)); a "y" (f (bottom +. 18.)); a "class" "chart-tick"; a "text-anchor" (if line && i = 0 && n > 1 then "start" else if line && i = n - 1 && n > 1 then "end" else "middle") ]
-            [ Yuka.text (label c) ]
+          <text x=(f (x i)) y=(f (bottom +. 18.)) class_="chart-tick"
+            text_anchor=(if line && i = 0 && n > 1 then "start" else if line && i = n - 1 && n > 1 then "end" else "middle")>
+            (Yuka.text (label c))
+          </text>
         else Yuka.empty)
       cols
   in
@@ -164,13 +161,13 @@ let cartesian ~w ~h ~locale ~interval ~total ~line ~axis_max (cols : column list
         in
         let x0 = if line then x i -. (Float.max 8. (if n > 1 then (right -. left) /. Float.of_int (n - 1) /. 2. else (right -. left) /. 2.)) else left +. (Float.of_int i *. band) in
         let wd = if line then 2. *. (x i -. x0) else band in
-        el "rect" [ a "x" (f x0); a "y" (f top_y); a "width" (f wd); a "height" (f (bottom -. top_y)); a "class" "chart-hover" ] [ title (String.concat "\n" lines) ])
+        <rect x=(f x0) y=(f top_y) width=(f wd) height=(f (bottom -. top_y)) class_="chart-hover">(title (String.concat "\n" lines))</rect>)
       cols
   in
   let axes =
     [
-      el "line" [ a "x1" (f left); a "x2" (f left); a "y1" (f top_y); a "y2" (f bottom); a "class" "chart-axis" ] [];
-      el "line" [ a "x1" (f left); a "x2" (f right); a "y1" (f bottom); a "y2" (f bottom); a "class" "chart-axis" ] [];
+      <line x1=(f left) x2=(f left) y1=(f top_y) y2=(f bottom) class_="chart-axis" />;
+      <line x1=(f left) x2=(f right) y1=(f bottom) y2=(f bottom) class_="chart-axis" />;
     ]
   in
   Yuka.fragment
@@ -193,10 +190,8 @@ let bars ~w ~h ~locale ~interval ~total ~stacked cols =
                  (fun (base, acc) (j, key) ->
                    let v = value c key /. per in
                    let r =
-                     el "rect"
-                       [ a "x" (f (x i -. (inner /. 2.))); a "y" (f (y (base +. v))); a "width" (f inner); a "height" (f (y base -. y (base +. v)));
-                         a "fill" (color j) ]
-                       []
+                     <rect x=(f (x i -. (inner /. 2.))) y=(f (y (base +. v))) width=(f inner) height=(f (y base -. y (base +. v)))
+                       fill=(color j) />
                    in
                    (base +. v, r :: acc))
                  (0., [])
@@ -209,10 +204,8 @@ let bars ~w ~h ~locale ~interval ~total ~stacked cols =
              List.mapi
                (fun j key ->
                  let v = value c key /. per in
-                 el "rect"
-                   [ a "x" (f (x i -. (inner /. 2.) +. (Float.of_int j *. (bw +. gap)))); a "y" (f (y v)); a "width" (f bw); a "height" (f (bottom -. y v));
-                     a "fill" (color j) ]
-                   [])
+                 <rect x=(f (x i -. (inner /. 2.) +. (Float.of_int j *. (bw +. gap)))) y=(f (y v)) width=(f bw) height=(f (bottom -. y v))
+                   fill=(color j) />)
                keys)
          cols)
   in
@@ -231,10 +224,8 @@ let lines ~w ~h ~locale ~interval ~total cols =
       (List.mapi
          (fun j key ->
            let pts = List.mapi (fun i c -> (x i, y (value c key /. per))) cols in
-           el "polyline"
-             [ a "points" (String.concat " " (List.map (fun (px, py) -> f px ^ "," ^ f py) pts)); a "fill" "none"; a "stroke" (color j);
-               a "stroke-width" "3" ]
-             []
+           <polyline points=(String.concat " " (List.map (fun (px, py) -> f px ^ "," ^ f py) pts)) fill="none" stroke=(color j)
+             stroke_width="3" />
            :: [])
          keys)
   in

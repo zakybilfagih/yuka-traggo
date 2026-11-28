@@ -2,9 +2,7 @@
 
 let svg ?(size = 24) d =
   let size = Int.to_string size in
-  Yuka.element "svg"
-    [ Yuka.attr "viewBox" "0 0 24 24"; Yuka.attr "width" size; Yuka.attr "height" size; Yuka.attr "aria-hidden" "true" ]
-    [ Yuka.element "path" [ Yuka.attr "fill" "currentColor"; Yuka.attr "d" d ] [] ]
+  <svg view_box="0 0 24 24" width=size height=size aria_hidden=true><path fill="currentColor" d /></svg>
 
 let menu = "M3 18h18v-2H3zm0-5h18v-2H3zm0-7v2h18V6z"
 let dashboard = "M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"

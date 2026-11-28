@@ -1,0 +1,33 @@
+(* react-color's SliderPicker of Traggo's tag dialogs: a hue slider and
+   five swatches of that hue, and a native color input. *)
+
+(* The picker of the State [color]; [name]: of the color input, which
+   posts it. The Create Tag dialog of Tag_input gives none. A
+   plain module, so that both islands can use it. *)
+let picker ?name color =
+  let hue = Yuka.State.make (Color.hue (Yuka.State.peek color)) in
+  <div class_="color-picker">
+    <input type_=`range min="0" max="359" class_="hue-slider" aria_label="Hue"
+      value=(string_of_int (int_of_float (Yuka.State.get hue)))
+      on_input=(fun e ->
+        let h = Float.of_string (Yuka.Event.target_value e) in
+        Yuka.State.set hue h;
+        Yuka.State.set color (Color.hex_of_hsl h 0.5 0.8)) />
+    (Yuka.hole (fun () ->
+         let h = Yuka.State.get hue in
+         <div class_="swatches">
+           (Yuka.fragment
+              (List.map
+                 (fun l ->
+                   let c = Color.hex_of_hsl h 0.5 l in
+                   <button type_=`button class_=(if c = Yuka.State.get color then "swatch active" else "swatch")
+                     style=("background:" ^ c) aria_label=c on_click=(fun _ -> Yuka.State.set color c)></button>)
+                 Color.swatch_lightness))
+         </div>))
+    <input type_=`color class_="color-input" aria_label="Color" value=(Yuka.State.get color)
+      on_input=(fun e ->
+        let c = Yuka.Event.target_value e in
+        Yuka.State.set color c;
+        Yuka.State.set hue (Color.hue c))
+      ?name />
+  </div>

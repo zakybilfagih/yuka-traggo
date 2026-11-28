@@ -15,9 +15,7 @@ let[@client] make ~(id : int) ~(tags : string) ~(href : string) ~(date : string)
       in
       let single = <span class_="ellipsis-single" title>(Yuka.text title)</span> in
       let clamp n =
-        Yuka.element "span"
-          [ Yuka.attr "class" "ellipsis"; Yuka.attr "title" title; Yuka.attr "style" ("-webkit-line-clamp:" ^ string_of_int n) ]
-          [ Yuka.text title ]
+        <span class_="ellipsis" title style=("-webkit-line-clamp:" ^ string_of_int n)>(Yuka.text title)</span>
       in
       let body =
         match Cal_tags.content ~lines ~has_end ~title with
@@ -25,9 +23,9 @@ let[@client] make ~(id : int) ~(tags : string) ~(href : string) ~(date : string)
         | Single_date -> [ date ]
         | Date_single -> [ date; single ]
         | Clamp n -> [ clamp n ]
-        | Date_clamp n -> [ date; Yuka.element "br" [] []; clamp n ]
+        | Date_clamp n -> [ date; <br />; clamp n ]
       in
-      Yuka.element "a"
-        [ Yuka.attr "class" "cal-event-link"; Yuka.attr "href" href; Yuka.attr "title" title; Yuka.attr "data-yuka-prefetch" "off";
-          Yuka.attr "style" (Printf.sprintf "background:%s;border-color:%s;color:%s" bg border (Color.contrast_text bg)) ]
-        body)
+      <a class_="cal-event-link" href title data_yuka_prefetch="off"
+        style=(Printf.sprintf "background:%s;border-color:%s;color:%s" bg border (Color.contrast_text bg))>
+        (Yuka.fragment body)
+      </a>)
