@@ -51,9 +51,9 @@ let act ?back ?(class_ = "inline-form") ~target button =
 (* A table row in edit mode: one form whose cells lay out as the row's
    (display: contents), so it works without the form attribute. *)
 let edit_row ~action ~key ~cols cells =
-  Yuka.element "tr" [ Yuka.attr "class" "edit-row" ]
-    [ Yuka.element "td" [ Yuka.attr "class" "edit-cell"; Yuka.attr "colspan" (string_of_int cols) ]
-        [ post_form ~class_:"row-form" ~action ~key (Yuka.fragment cells) ] ]
+  <tr class_="edit-row">
+    <td class_="edit-cell" colspan=cols>(post_form ~class_:"row-form" ~action ~key (Yuka.fragment cells))</td>
+  </tr>
 
 let cell ?(class_ = "cell") children = <div class_>children</div>
 
@@ -73,18 +73,14 @@ let device_type_text = function
 let device_type_select ~selected () =
   let option t =
     let v = Traggo_core.Model.device_type_to_string t in
-    Yuka.element "option"
-      ([ Yuka.attr "value" v ] @ if t = selected then [ Yuka.attr "selected" "" ] else [])
-      [ Yuka.text (device_type_text t) ]
+    <option value=v selected=(t = selected)>(Yuka.text (device_type_text t))</option>
   in
-  Yuka.element "select"
-    [ Yuka.attr "name" "type_"; Yuka.attr "aria-label" "Expires after" ]
-    Traggo_core.Model.[ option No_expiry; option Short_expiry; option Long_expiry ]
+  <select name="type_" aria_label="Expires after">
+    (option No_expiry)(option Short_expiry)(option Long_expiry)
+  </select>
 
 let icon_submit ~title icon =
-  Yuka.element "button"
-    [ Yuka.attr "type" "submit"; Yuka.attr "class" "icon-button"; Yuka.attr "title" title; Yuka.attr "aria-label" title ]
-    [ Icons.svg icon ]
+  <button type_=`submit class_="icon-button" title aria_label=title>(Icons.svg icon)</button>
 
 (* [in_place]: a change of the page shown, as editing a row of a table in
    Traggo's state: the scroll stays, the history entry is replaced, and no
@@ -109,10 +105,7 @@ let devices ~(session : Ui.session) ~(devices : Traggo_core.Model.device list) ~
               hidden "id" (string_of_int d.id);
               cell (Yuka.text (string_of_int d.id));
               cell
-                (Yuka.element "input"
-                   [ Yuka.attr "name" "name"; Yuka.attr "value" d.name; Yuka.attr "class" "standard-input"; Yuka.attr "aria-label" "Name";
-                     Yuka.attr "autofocus" "" ]
-                   []);
+                <input name="name" value=d.name class_="standard-input" aria_label="Name" autofocus=true />;
               cell (Yuka.text (Locale.from_now session.settings.date_locale ~now d.created_at));
               cell (device_type_select ~selected:d.type_ ());
               cell (Yuka.text (Locale.from_now session.settings.date_locale ~now d.active_at));
@@ -193,19 +186,10 @@ let device_new_view frame ~session ~alert =
 let device_new ~session ~alert () = device_new_view Page ~session ~alert
 let device_new_dialog ~session ~alert () = device_new_view Overlay ~session ~alert
 
-let input ?(type_ = "text") ?value ?placeholder ?(autofocus = false) ~name ~label () =
-  Yuka.element "input"
-    ([ Yuka.attr "name" name; Yuka.attr "type" type_; Yuka.attr "class" "standard-input"; Yuka.attr "aria-label" label ]
-    @ (match value with Some v -> [ Yuka.attr "value" v ] | None -> [])
-    @ (match placeholder with Some p -> [ Yuka.attr "placeholder" p ] | None -> [])
-    @ if autofocus then [ Yuka.attr "autofocus" "" ] else [])
-    []
+let input ?(type_ = `text) ?value ?placeholder ?(autofocus = false) ~name ~label () =
+  <input name type_ class_="standard-input" aria_label=label ?value ?placeholder autofocus />
 
-let checkbox ~name ~label ~checked () =
-  Yuka.element "input"
-    ([ Yuka.attr "type" "checkbox"; Yuka.attr "name" name; Yuka.attr "class" "checkbox"; Yuka.attr "aria-label" label ]
-    @ if checked then [ Yuka.attr "checked" "" ] else [])
-    []
+let checkbox ~name ~label ~checked () = <input type_=`checkbox name class_="checkbox" aria_label=label checked />
 
 (* user/UsersPage.tsx: editing a row is ?edit=ID, as on the Devices page;
    Delete opens the confirm dialog of /admin/users/:id/delete. *)
@@ -219,7 +203,7 @@ let users ~(session : Ui.session) ~(users : Traggo_core.Model.user list) ~edit ~
               hidden "id" (string_of_int u.id);
               cell (Yuka.text (string_of_int u.id));
               cell (input ~name:"name" ~label:"Name" ~value:u.name ~autofocus:true ());
-              cell (input ~type_:"password" ~name:"pass" ~label:"Password" ~placeholder:"use old password" ());
+              cell (input ~type_:`password ~name:"pass" ~label:"Password" ~placeholder:"use old password" ());
               cell (checkbox ~name:"admin" ~label:"Admin" ~checked:u.admin ());
               cell ~class_:"cell actions" (Yuka.fragment [ icon_submit ~title:"Save" Icons.done_; icon_link ~in_place:true ~title:"Cancel" (Routes.users ()) Icons.close ]);
             ]
@@ -254,7 +238,7 @@ let user_new_view frame ~session ~alert =
       post_form ~action:"user_save" ~key:"user-new"
       <div>
         <label class_="standard-field"><span>"Name"</span>(input ~name:"name" ~label:"Name" ~autofocus:true ())</label>
-        <label class_="standard-field"><span>"Password"</span>(input ~type_:"password" ~name:"pass" ~label:"Password" ())</label>
+        <label class_="standard-field"><span>"Password"</span>(input ~type_:`password ~name:"pass" ~label:"Password" ())</label>
         <label class_="check-field">(checkbox ~name:"admin" ~label:"Admin" ~checked:false ()) "Admin"</label>
         <div class_="dialog-actions">cancel <button type_=`submit class_="button text">"Create User"</button></div>
       </div>)
@@ -371,9 +355,7 @@ let tag_remove_dialog ~session ~tag ~key ~alert () = tag_remove_view Overlay ~se
 let local_input ~name ~label value =
   <label class_="time-field">
     <span>(Yuka.text label)</span>
-    (Yuka.element "input"
-       [ Yuka.attr "type" "datetime-local"; Yuka.attr "name" name; Yuka.attr "value" value; Yuka.attr "aria-label" label ]
-       [])
+    <input type_=`datetime_local name value aria_label=label />
   </label>
 
 (* A start or end: DateTimeSelector.tsx, Native or Fancy as the user's
@@ -386,7 +368,7 @@ let date_field ~(settings : Traggo_core.Model.settings) ~name ~label ~id ~show_d
          is the one the form reads. *)
       Yuka.fragment
         [
-          Yuka.element "noscript" [] [ local_input ~name ~label value ];
+          <noscript>(local_input ~name ~label value)</noscript>;
           <Yuka.Client>
             <Date_input name id value label show_date locale=(Locale.to_string settings.date_locale) first_day=settings.first_day />
           </Yuka.Client>;
@@ -396,11 +378,7 @@ let tag_field ?span ~tags ~name ~id ~value () =
   let tags = List.map (fun (t : Traggo_core.Model.tag) -> (t.key, t.color, t.usages)) tags in
   Yuka.fragment
     [
-      Yuka.element "noscript" []
-        [ Yuka.element "input"
-            [ Yuka.attr "name" name; Yuka.attr "value" value; Yuka.attr "class" "tag-text"; Yuka.attr "placeholder" "Enter Tags";
-              Yuka.attr "aria-label" "Tags"; Yuka.attr "autocomplete" "off" ]
-            [] ];
+      <noscript><input name value class_="tag-text" placeholder="Enter Tags" aria_label="Tags" autocomplete="off" /></noscript>;
       <Yuka.Client><Tag_input name id value tags span /></Yuka.Client>;
     ]
 
@@ -456,12 +434,10 @@ let span_card ?back ~settings ~tag_defs ~notes (sp : Traggo_core.Model.time_span
                 </More_menu>
               </Yuka.Client>
             </div>;
-            Yuka.element "label"
-              ([ Yuka.attr "class" "standard-field note-field" ] @ if show_notes then [] else [ Yuka.attr "hidden" "" ])
-              [
-                <span>"Note"</span>;
-                Yuka.element "textarea" [ Yuka.attr "name" "note"; Yuka.attr "class" "standard-input"; Yuka.attr "rows" "1" ] [ Yuka.text sp.note ];
-              ];
+            <label class_="standard-field note-field" hidden=(not show_notes)>
+              <span>"Note"</span>
+              <textarea name="note" class_="standard-input" rows=1>(Yuka.text sp.note)</textarea>
+            </label>;
           ]))
   </div>
 
@@ -558,22 +534,15 @@ let cal_event ~locale ~dark ~back ~link ~now_wall ~now (sp : Traggo_core.Model.t
       "top:%s;height:%s;left:calc(2px + %.4f * (97.5%% - 2px));right:calc(2.5%% + %.4f * (97.5%% - 2px) + %dpx);z-index:%d;color:%s"
       (px a) (px (b -. a)) left right (if pressed then 20 else 0) (level + 1) (Color.contrast_text bg)
   in
-  Yuka.element "div"
-    [
-      Yuka.attr "class" ((if has_end then "cal-event" else "cal-event running") ^ if level > 0 then " inset" else "");
-      Yuka.attr "style" style;
-      Yuka.attr "data-id" (string_of_int sp.id);
-      Yuka.attr "data-start" (Printf.sprintf "%.0f" start);
-      Yuka.attr "data-end" (Printf.sprintf "%.0f" end_);
-      Yuka.attr "data-editable" (string_of_bool has_end);
-    ]
-    [
-      <Yuka.Client><Cal_label id=sp.id tags href=link date duration lines has_end dark /></Yuka.Client>;
-      (if has_end then <div class_="cal-resizer" aria_hidden=true>"="</div>
-       else
-         act ~class_:"cal-stop" ~back ~target:(Span_stop sp.id)
-           <button type_=`submit>(Yuka.text ("STOP " ^ Duration.calendar (now -. sp.start_utc)))</button>);
-    ]
+  <div class_=((if has_end then "cal-event" else "cal-event running") ^ if level > 0 then " inset" else "")
+    style data_id=(string_of_int sp.id) data_start=(Printf.sprintf "%.0f" start) data_end=(Printf.sprintf "%.0f" end_)
+    data_editable=(string_of_bool has_end)>
+    <Yuka.Client><Cal_label id=sp.id tags href=link date duration lines has_end dark /></Yuka.Client>
+    (if has_end then <div class_="cal-resizer" aria_hidden=true>"="</div>
+     else
+       act ~class_:"cal-stop" ~back ~target:(Span_stop sp.id)
+         <button type_=`submit>(Yuka.text ("STOP " ^ Duration.calendar (now -. sp.start_utc)))</button>)
+  </div>
 
 let timesheet_calendar ~(session : Ui.session) ~(calendar : Loaders.calendar) ~view:_ ~date:_ ~span:_ ~alert () =
   let c = calendar in
@@ -587,11 +556,10 @@ let timesheet_calendar ~(session : Ui.session) ~(calendar : Loaders.calendar) ~v
       let today = Calendar.day now_wall in
       let first = List.hd c.days in
       let fc_button ?(active = false) ?(disabled = false) ~label href content =
-        Yuka.element "a"
-          ([ Yuka.attr "class" ("cal-button" ^ (if active then " active" else "") ^ if disabled then " disabled" else "");
-             Yuka.attr "href" href; Yuka.attr "aria-label" label; Yuka.attr "data-yuka-prefetch" "off" ]
-          @ if active then [ Yuka.attr "aria-current" "page" ] else [])
-          [ content ]
+        <a class_=("cal-button" ^ (if active then " active" else "") ^ if disabled then " disabled" else "")
+          href aria_label=label data_yuka_prefetch="off" ?aria_current=(if active then Some `page else None)>
+          content
+        </a>
       in
       let column d =
         let segs =
@@ -617,18 +585,20 @@ let timesheet_calendar ~(session : Ui.session) ~(calendar : Loaders.calendar) ~v
             segs placed
         in
         let in_day = now_wall -. Calendar.day_start d in
-        Yuka.element "div"
-          [ Yuka.attr "class" (if d = today then "cal-col today" else "cal-col");
-            Yuka.attr "data-day" (Printf.sprintf "%.0f" (Calendar.day_start d)) ]
-          (events
-          @ (if d <> today then []
-             else
-               (if c.has_timer then []
-                else
-                  [ Yuka.element "div"
-                      [ Yuka.attr "class" "cal-start"; Yuka.attr "style" ("top:" ^ px in_day) ]
-                      [ act ~class_:"" ~back ~target:Span_start <button type_=`submit>"START"</button> ] ])
-               @ [ Yuka.element "div" [ Yuka.attr "class" "cal-now"; Yuka.attr "style" ("top:" ^ px in_day) ] [] ]))
+        <div class_=(if d = today then "cal-col today" else "cal-col") data_day=(Printf.sprintf "%.0f" (Calendar.day_start d))>
+          (Yuka.fragment events)
+          (if d <> today then Yuka.empty
+           else
+             Yuka.fragment
+               [
+                 (if c.has_timer then Yuka.empty
+                  else
+                    <div class_="cal-start" style=("top:" ^ px in_day)>
+                      (act ~class_:"" ~back ~target:Span_start <button type_=`submit>"START"</button>)
+                    </div>);
+                 <div class_="cal-now" style=("top:" ^ px in_day)></div>;
+               ])
+        </div>
       in
       <div class_="paper calendar">
         (alert_view alert)
@@ -660,9 +630,7 @@ let timesheet_calendar ~(session : Ui.session) ~(calendar : Loaders.calendar) ~v
             <div class_="cal-axis">
               (Yuka.fragment
                  (List.init 24 (fun h ->
-                      Yuka.element "span"
-                        [ Yuka.attr "class" "cal-hour"; Yuka.attr "style" ("top:" ^ px (Float.of_int (h * 3600))) ]
-                        [ Yuka.text (Calendar.hour_label ~locale h) ])))
+                      <span class_="cal-hour" style=("top:" ^ px (Float.of_int (h * 3600)))>(Yuka.text (Calendar.hour_label ~locale h))</span>)))
             </div>
             (Yuka.fragment (List.map column c.days))
           </div>
@@ -672,10 +640,7 @@ let timesheet_calendar ~(session : Ui.session) ~(calendar : Loaders.calendar) ~v
          | Some sp ->
              Yuka.fragment
                [
-                 Yuka.element "a"
-                   [ Yuka.attr "class" "cal-backdrop"; Yuka.attr "href" back; Yuka.attr "aria-label" "Close";
-                     Yuka.attr "data-yuka-prefetch" "off" ]
-                   [];
+                 <a class_="cal-backdrop" href=back aria_label="Close" data_yuka_prefetch="off"></a>;
                  <div class_="cal-popup" data_for=(string_of_int sp.id)>(span_card ~back:(cal_url ~span:sp.id ~view c.date) ~settings:session.settings ~tag_defs:c.tag_defs ~notes:None sp)</div>;
                ])
         <Yuka.Client><Calendar_drag url=back /></Yuka.Client>
@@ -690,14 +655,9 @@ let settings_page ~(session : Ui.session) ~changed ~alert () =
       let select ~name ~label ~selected options =
         <label class_="select-field">
           <span>(Yuka.text label)</span>
-          (Yuka.element "select"
-             [ Yuka.attr "name" name; Yuka.attr "aria-label" label ]
-             (List.map
-                (fun (value, text) ->
-                  Yuka.element "option"
-                    ([ Yuka.attr "value" value ] @ if value = selected then [ Yuka.attr "selected" "" ] else [])
-                    [ Yuka.text text ])
-                options))
+          <select name aria_label=label>
+            (Yuka.fragment (List.map (fun (value, text) -> <option value selected=(value = selected)>(Yuka.text text)</option>) options))
+          </select>
         </label>
       in
       let same l = List.map (fun x -> (x, x)) l in
@@ -992,32 +952,25 @@ let entry_form_view frame ~(session : Ui.session) ~(form : Loaders.entry_form) ~
           let select ~name ~label ~selected options =
             <label class_="select-field">
               <span>(Yuka.text label)</span>
-              (Yuka.element "select" [ Yuka.attr "name" name; Yuka.attr "aria-label" label ]
-                 (List.map
-                    (fun (value, text) ->
-                      Yuka.element "option" ([ Yuka.attr "value" value ] @ if value = selected then [ Yuka.attr "selected" "" ] else []) [ Yuka.text text ])
-                    options))
+              <select name aria_label=label>
+                (Yuka.fragment (List.map (fun (value, text) -> <option value selected=(value = selected)>(Yuka.text text)</option>) options))
+              </select>
             </label>
           in
           let text_field ?(required = false) ~name ~label value =
             <label class_="standard-field">
               <span>(Yuka.text label)</span>
-              (Yuka.element "input"
-                 ([ Yuka.attr "name" name; Yuka.attr "value" value; Yuka.attr "class" "standard-input"; Yuka.attr "list" "tag-keys" ]
-                 @ if required then [ Yuka.attr "required" "" ] else [])
-                 [])
+              <input name value class_="standard-input" list="tag-keys" required />
             </label>
           in
           let radio value label =
-            Yuka.element "label" [ Yuka.attr "class" "radio" ]
-              [ Yuka.element "input" ([ Yuka.attr "type" "radio"; Yuka.attr "name" "range"; Yuka.attr "value" value ] @ if (value = "static") = static then [ Yuka.attr "checked" "" ] else []) [];
-                Yuka.text label ]
+            <label class_="radio"><input type_=`radio name="range" value checked=((value = "static") = static) />(Yuka.text label)</label>
           in
           let pos_fields prefix (p : pos) =
             Yuka.fragment
               (List.map
                  (fun (k, v) ->
-                   <label class_="pos-field"><span>(Yuka.text k)</span>(input ~type_:"number" ~name:(prefix ^ k) ~label:(prefix ^ k) ~value:(string_of_int v) ())</label>)
+                   <label class_="pos-field"><span>(Yuka.text k)</span>(input ~type_:`number ~name:(prefix ^ k) ~label:(prefix ^ k) ~value:(string_of_int v) ())</label>)
                  [ ("x", p.x); ("y", p.y); ("w", p.w); ("h", p.h) ])
           in
           let title = if existing = None then "Add" else "Edit" in
@@ -1028,7 +981,7 @@ let entry_form_view frame ~(session : Ui.session) ~(form : Loaders.entry_form) ~
                 (hidden "dashboard" (string_of_int id))
                 (back_input (Some back))
                 <datalist id="tag-keys">(Yuka.fragment (List.map (fun (t : Model.tag) -> <option value=t.key />) form.form_tags))</datalist>
-                <label class_="standard-field"><span>"Title"</span>(Yuka.element "input" [ Yuka.attr "name" "title"; Yuka.attr "value" e.title; Yuka.attr "class" "standard-input"; Yuka.attr "required" ""; Yuka.attr "autofocus" "" ] [])</label>
+                <label class_="standard-field"><span>"Title"</span><input name="title" value=e.title class_="standard-input" required=true autofocus=true /></label>
                 (select ~name:"type_" ~label:"Type" ~selected:chart (List.map (fun c -> (chart_to_string c, chart_label c)) charts))
                 (select ~name:"interval" ~label:"Interval" ~selected:interval
                    (List.map (fun i -> (Timemath.interval_to_string i, Timemath.interval_label i)) Timemath.intervals))

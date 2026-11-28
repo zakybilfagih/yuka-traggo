@@ -133,41 +133,31 @@ let[@client] make ~(name : string) ~(id : string) ~(value : string)
   let dialog () =
     if not (Yuka.State.get creating) then Yuka.empty
     else
-        Yuka.element "div"
-          [ Yuka.attr "class" "tag-dialog";
-            Yuka.on "change" Yuka.Event.stop_propagation;
-            Yuka.on "keydown" (fun e ->
-                if Yuka.Event.key e = "Enter" then begin
-                  Yuka.Event.prevent_default e;
-                  submit_new ()
-                end) ]
-          [
-            Yuka.element "div" [ Yuka.attr "class" "overlay-backdrop"; Yuka.on "click" (fun _ -> close_new ()) ] [];
-            Yuka.element "div"
-              [ Yuka.attr "class" "paper dialog"; Yuka.attr "role" "dialog"; Yuka.attr "aria-modal" "true";
-                Yuka.attr "aria-labelledby" (name_id ^ "-title") ]
-              [
-                Yuka.element "h2" [ Yuka.attr "id" (name_id ^ "-title") ] [ Yuka.text "Create Tag" ];
-                Yuka.hole (fun () ->
-                    match Yuka.State.get create_error with
-                    | "" -> Yuka.empty
-                    | m -> Yuka.element "p" [ Yuka.attr "class" "alert"; Yuka.attr "role" "alert" ] [ Yuka.text m ]);
-                Yuka.element "label" [ Yuka.attr "class" "standard-field" ]
-                  [ Yuka.element "span" [] [ Yuka.text "Name" ];
-                    Yuka.element "input"
-                      [ Yuka.attr "id" name_id; Yuka.attr "class" "standard-input"; Yuka.attr "aria-label" "Name";
-                        Yuka.attr "autocomplete" "off"; Yuka.attr "value" (Yuka.State.peek new_key);
-                        Yuka.on "input" (fun e -> Yuka.State.set new_key (Yuka.Event.target_value e)) ]
-                      [] ];
-                Yuka.element "div" [ Yuka.attr "class" "standard-field" ]
-                  [ Yuka.element "span" [] [ Yuka.text "Color" ]; Color_slider.picker new_color ];
-                Yuka.element "div" [ Yuka.attr "class" "dialog-actions" ]
-                  [ Yuka.element "button" [ Yuka.attr "type" "button"; Yuka.attr "class" "button text"; Yuka.on "click" (fun _ -> close_new ()) ]
-                      [ Yuka.text "Cancel" ];
-                    Yuka.element "button" [ Yuka.attr "type" "button"; Yuka.attr "class" "button text"; Yuka.on "click" (fun _ -> submit_new ()) ]
-                      [ Yuka.text "Create Tag" ] ];
-              ];
-          ]
+        <div class_="tag-dialog" on_change=Yuka.Event.stop_propagation
+          on_keydown=(fun e ->
+            if Yuka.Event.key e = "Enter" then begin
+              Yuka.Event.prevent_default e;
+              submit_new ()
+            end)>
+          <div class_="overlay-backdrop" on_click=(fun _ -> close_new ())></div>
+          <div class_="paper dialog" role=`dialog aria_modal=true aria_labelledby=(name_id ^ "-title")>
+            <h2 id=(name_id ^ "-title")>"Create Tag"</h2>
+            (Yuka.hole (fun () ->
+                 match Yuka.State.get create_error with
+                 | "" -> Yuka.empty
+                 | m -> <p class_="alert" role=`alert>(Yuka.text m)</p>))
+            <label class_="standard-field">
+              <span>"Name"</span>
+              <input id=name_id class_="standard-input" aria_label="Name" autocomplete="off" value=(Yuka.State.peek new_key)
+                on_input=(fun e -> Yuka.State.set new_key (Yuka.Event.target_value e)) />
+            </label>
+            <div class_="standard-field"><span>"Color"</span>(Color_slider.picker new_color)</div>
+            <div class_="dialog-actions">
+              <button type_=`button class_="button text" on_click=(fun _ -> close_new ())>"Cancel"</button>
+              <button type_=`button class_="button text" on_click=(fun _ -> submit_new ())>"Create Tag"</button>
+            </div>
+          </div>
+        </div>
   in
   let item_label = function
     | `Key k -> k
@@ -235,59 +225,52 @@ let[@client] make ~(name : string) ~(id : string) ~(value : string)
     | _ -> ()
   in
   Yuka.hole (fun () ->
-          Yuka.element "div" [ Yuka.attr "class" "tag-input" ]
-            [
-              Yuka.element "input"
-                (
-                   [ Yuka.attr "type" "hidden"; Yuka.attr "id" id; Yuka.attr "name" name; Yuka.hole_attr "value" (fun () -> Some (full ())) ])
-                [];
-              Yuka.hole (fun () ->
-                  Yuka.fragment
-                    (List.map
-                       (fun ((k, _) as e) ->
-                         let c = color k in
-                         Yuka.element "button"
-                           [ Yuka.attr "type" "button"; Yuka.attr "class" "chip";
-                             Yuka.attr "style" ("background:" ^ c ^ ";color:" ^ Color.text_on c);
-                             Yuka.attr "title" "Click to edit";
-                             Yuka.on "click" (fun _ ->
-                                 if Yuka.State.get current = "" then begin
-                                   Yuka.State.set current (label e);
-                                   set_entries (List.filter (fun x -> x != e) (Yuka.State.get entries))
-                                 end
-                                 else Yuka.State.set error "Input is not empty.") ]
-                           [ Yuka.text (label e) ])
-                       (Yuka.State.get entries)));
-              Yuka.element "input"
-                [ Yuka.attr "id" text_id; Yuka.attr "class" "tag-text"; Yuka.attr "placeholder" "Enter Tags"; Yuka.attr "aria-label" "Tags";
-                  Yuka.attr "autocomplete" "off";
-                  Yuka.hole_attr "value" (fun () -> Some (Yuka.State.get current));
-                  Yuka.on "input" (fun e -> typed (Yuka.Event.target_value e));
-                  Yuka.on "focus" (fun _ -> Yuka.State.set opened true);
-                  Yuka.on "blur" (fun _ -> Yuka.State.set opened false);
-                  Yuka.on "keydown" key_down ]
-                [];
-              Yuka.hole (fun () ->
-                  match Yuka.State.get error with
-                  | "" -> Yuka.empty
-                  | m -> Yuka.element "div" [ Yuka.attr "class" "tag-error"; Yuka.attr "role" "alert" ] [ Yuka.text m ]);
-              Yuka.hole (fun () ->
-                  let s = suggestions () in
-                  if (not (Yuka.State.get opened)) || s = [] then Yuka.empty
-                  else
-                    Yuka.element "div" [ Yuka.attr "class" "paper suggestions"; Yuka.attr "role" "listbox" ]
-                      (List.mapi
-                         (fun i x ->
-                           Yuka.element "div"
-                             [ Yuka.attr "role" "option";
-                               Yuka.attr "class"
-                                 ((if i = Yuka.State.get highlighted then "suggestion selected" else "suggestion")
-                                 ^ match x with `Used _ -> " disabled" | _ -> "");
-                               (* mousedown, before the blur of the input closes the list *)
-                               Yuka.on "mousedown" (fun e ->
-                                   Yuka.Event.prevent_default e;
-                                   choose x) ]
-                             [ Yuka.text (item_label x) ])
-                         s));
-              Yuka.hole dialog;
-            ])
+      <div class_="tag-input">
+        <input type_=`hidden id name value=(full ()) />
+        (Yuka.hole (fun () ->
+             Yuka.fragment
+               (List.map
+                  (fun ((k, _) as e) ->
+                    let c = color k in
+                    <button type_=`button class_="chip" style=("background:" ^ c ^ ";color:" ^ Color.text_on c)
+                      title="Click to edit"
+                      on_click=(fun _ ->
+                        if Yuka.State.get current = "" then begin
+                          Yuka.State.set current (label e);
+                          set_entries (List.filter (fun x -> x != e) (Yuka.State.get entries))
+                        end
+                        else Yuka.State.set error "Input is not empty.")>
+                      (Yuka.text (label e))
+                    </button>)
+                  (Yuka.State.get entries))))
+        <input id=text_id class_="tag-text" placeholder="Enter Tags" aria_label="Tags" autocomplete="off"
+          value=(Yuka.State.get current)
+          on_input=(fun e -> typed (Yuka.Event.target_value e))
+          on_focus=(fun _ -> Yuka.State.set opened true)
+          on_blur=(fun _ -> Yuka.State.set opened false)
+          on_keydown=key_down />
+        (Yuka.hole (fun () ->
+             match Yuka.State.get error with
+             | "" -> Yuka.empty
+             | m -> <div class_="tag-error" role=`alert>(Yuka.text m)</div>))
+        (Yuka.hole (fun () ->
+             let s = suggestions () in
+             if (not (Yuka.State.get opened)) || s = [] then Yuka.empty
+             else
+               <div class_="paper suggestions" role=`listbox>
+                 (Yuka.fragment
+                    (List.mapi
+                       (fun i x ->
+                         <div role=`option
+                           class_=((if i = Yuka.State.get highlighted then "suggestion selected" else "suggestion")
+                                  ^ match x with `Used _ -> " disabled" | _ -> "")
+                           on_mousedown=(fun e ->
+                             (* mousedown, before the blur of the input closes the list *)
+                             Yuka.Event.prevent_default e;
+                             choose x)>
+                           (Yuka.text (item_label x))
+                         </div>)
+                       s))
+               </div>))
+        (Yuka.hole dialog)
+      </div>)
