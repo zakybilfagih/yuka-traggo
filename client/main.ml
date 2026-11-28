@@ -41,6 +41,18 @@ let autosave : (string -> unit) -> unit =
   });
 }|}]
 
+let clock_point : Yuka.Event.t -> float * float =
+  [%mel.raw
+    {|function (e) {
+  var c = e.target && e.target.closest && e.target.closest(".picker-clock");
+  if (!c) return [0, 0];
+  var r = c.getBoundingClientRect();
+  return [e.clientX - r.left, e.clientY - r.top];
+}|}]
+
+let capture : Yuka.Event.t -> unit =
+  [%mel.raw {|function (e) { try { e.target.setPointerCapture(e.pointerId) } catch (_) {} }|}]
+
 let submit : string -> unit =
   [%mel.raw {|function (id) { var e = document.getElementById(id), f = e && e.closest("form"); if (f) f.requestSubmit() }|}]
 
@@ -229,4 +241,6 @@ let () =
   Platform.every := every;
   Platform.changed := changed;
   Platform.submit := submit;
+  Platform.clock_point := clock_point;
+  Platform.capture := capture;
   Yuka.render ~islands:Yuka_islands.registry ~transitions:true ()

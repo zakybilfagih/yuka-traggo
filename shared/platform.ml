@@ -17,6 +17,15 @@ let changed : (string -> unit) ref = ref (fun _ -> ())
     stops it. *)
 let calendar : (string -> (string -> unit) -> unit -> unit) ref = ref (fun _ _ () -> ())
 
+(** The position of a pointer event in the clock of a date picker (the
+    element of class picker-clock around its target), in CSS pixels from
+    its top left corner. *)
+let clock_point : (Yuka.Event.t -> float * float) ref = ref (fun _ -> (0., 0.))
+
+(** [capture e] sends the next pointer events to the target of [e], also
+    outside it, until the pointer goes up. *)
+let capture : (Yuka.Event.t -> unit) ref = ref (fun _ -> ())
+
 (** [submit id] submits the form of the element with this id. *)
 let submit : (string -> unit) ref = ref (fun _ -> ())
 

@@ -839,17 +839,35 @@ body {
 .picker .picker-cell:hover { background: var(--hover); }
 .picker .picker-cell.selected { background: var(--primary); color: var(--on-primary); }
 
-.picker-clock { position: relative; width: 260px; height: 260px; margin: 16px auto; border-radius: 50%; background: var(--hover); }
-.picker .picker-number {
+/* Material UI pickers' Clock, ClockPointer and ClockNumber */
+.picker { --clock-number: rgba(255, 255, 255, 0.5); }
+.theme-GruvboxLight .picker, .theme-MaterialLight .picker { --clock-number: var(--text); }
+.picker-clock-box { display: flex; justify-content: center; margin: 16px 0 8px; }
+.picker-clock { position: relative; width: 260px; height: 260px; border-radius: 50%; background: rgba(0, 0, 0, 0.07); }
+.picker-mask { position: absolute; inset: 0; outline: none; touch-action: none; user-select: none; }
+.picker-mask:active { cursor: move; }
+.picker-pin { position: absolute; top: 50%; left: 50%; width: 6px; height: 6px; border-radius: 50%; background: var(--primary); transform: translate(-50%, -50%); pointer-events: none; }
+.picker-pointer { position: absolute; left: calc(50% - 1px); bottom: 50%; width: 2px; background: var(--primary); transform-origin: center bottom; pointer-events: none; }
+.picker-thumb { position: absolute; top: -21px; left: -15px; width: 4px; height: 4px; box-sizing: content-box; border: 14px solid var(--primary); border-radius: 100%; background: var(--primary); }
+.picker-thumb[data-point] { background: var(--on-primary); }
+.picker-number {
   position: absolute;
+  top: 0;
+  left: calc((100% - 32px) / 2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  transform: translate(-50%, -50%);
-  font-size: 0.875rem;
+  color: var(--clock-number);
+  font-size: 1rem;
+  line-height: 1.5;
+  pointer-events: none;
+  user-select: none;
 }
-.picker .picker-number:hover { background: var(--selected); }
-.picker .picker-number.selected { background: var(--primary); color: var(--on-primary); }
+.picker-number.inner { font-size: 0.875rem; line-height: 1.43; }
+.picker-number[data-selected] { color: var(--on-primary); }
 .js .settings-paper .dialog-actions { display: none; }
 
 /* Dashboards (dashboard/*.tsx) */

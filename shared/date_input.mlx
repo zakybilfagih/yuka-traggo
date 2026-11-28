@@ -2,7 +2,9 @@
    KeyboardDateTimePicker of Material UI pickers: a text field in the
    locale's format (the time, after the date when [show_date]), and a
    button that opens a picker: a header, a month grid, and a clock of hours
-   then minutes. Each choice saves at once, as its inline variant does.
+   then minutes, Material UI pickers' Clock: a hand from the center to the
+   value, dragged to choose (hours, then minutes by one). Each choice saves
+   when the pointer goes up, as its inline variant does.
 
    The server render, and so the page without JavaScript, is the native
    datetime-local input of the Native style. Once the island runs, the
@@ -34,13 +36,18 @@ let[@client] make ~(name : string) ~(id : string) ~(value : string) ~(label : st
   Yuka.Effect.after (fun () ->
       Yuka.State.set mode Fancy;
       Yuka.Browser.on_window "keydown" (fun event -> if Yuka.Event.key event = "Escape" then Yuka.State.set opened false));
+  (* [show] while a drag of the clock goes on; [set] saves. *)
+  let saved = ref t0 in
+  let show t =
+    Yuka.State.set time t;
+    Yuka.State.set text (Locale.format locale fmt t)
+  in
   let set t =
-    if t <> Yuka.State.get time then begin
-      Yuka.State.set time t;
-      Yuka.State.set text (Locale.format locale fmt t);
+    show t;
+    if t <> !saved then begin
+      saved := t;
       !Platform.changed id
     end
-    else Yuka.State.set text (Locale.format locale fmt t)
   in
   let commit () =
     match Locale.parse fmt ~default:(Yuka.State.get time) (Yuka.State.get text) with
@@ -115,42 +122,111 @@ let[@client] make ~(name : string) ~(id : string) ~(value : string) ~(label : st
                   [ Yuka.text (string_of_int day) ]));
       ]
   in
-  (* The clock: numbers on a circle of radius [r] (% of the dial), 0 at the top. *)
-  let dial items =
-    Yuka.element "div" [ Yuka.attr "class" "picker-clock" ]
-      (List.map
-         (fun (pos, r, label, selected, on_pick) ->
-           let a = Float.of_int pos *. Float.pi /. 6. in
-           Yuka.element "button"
-             [ Yuka.attr "type" "button"; Yuka.attr "class" (if selected then "picker-number selected" else "picker-number");
-               Yuka.attr "style" (Printf.sprintf "left:%.2f%%;top:%.2f%%" (50. +. (r *. sin a)) (50. -. (r *. cos a)));
-               Yuka.on "click" (fun _ -> on_pick ()) ]
-             [ Yuka.text label ])
-         items)
+  (* Material UI pickers' views/Clock: a dial of 260px. The numbers sit
+     where its ClockNumber puts them (translate from the top center), the
+     inner ring holding 00 and 13 to 23 of a 24-hour clock. *)
+  let positions =
+    [| (0., 40.); (55., 19.6); (94.4, 59.5); (109., 114.); (94.4, 168.5); (54.5, 208.4); (0., 223.); (-54.5, 208.4);
+       (-94.4, 168.5); (-109., 114.); (-94.4, 59.5); (-54.5, 19.6); (0., 5.); (36.9, 49.9); (64., 77.); (74., 114.);
+       (64., 151.); (37., 178.); (0., 188.); (-37., 178.); (-64., 151.); (-74., 114.); (-64., 77.); (-37., 50.) |]
   in
-  let hours () =
+  let hour () = (Locale.of_time (Yuka.State.get time)).hour in
+  let minute () = (Locale.of_time (Yuka.State.get time)).minute in
+  (* time-utils' getAngleValue: the value of the step nearest to the
+     pointer's angle, 0 at the top, and its distance to the center. *)
+  let angle_value step (x, y) =
+    let x = x -. 130. and y = y -. 130. in
+    let deg = (Float.atan2 0. (-130.) -. Float.atan2 x y) *. 180. /. Float.pi in
+    let deg = Float.rem (Float.round (deg /. step) *. step) 360. in
+    (int_of_float (Float.floor (deg /. step)), Float.sqrt ((x *. x) +. (y *. y)))
+  in
+  (* getHours, then convertToMeridiem: a 12-hour clock keeps AM or PM. *)
+  let hour_at p =
+    let v, distance = angle_value 30. p in
+    let v = if v = 0 then 12 else v in
+    if twelve then (v mod 12) + if hour () >= 12 then 12 else 0
+    else if distance < 90. then (v + 12) mod 24
+    else v
+  in
+  let pick kind e ~finish =
+    let p = !Platform.clock_point e in
     let d = Locale.of_time (Yuka.State.get time) in
-    let pick h () =
-      with_date (fun d -> { d with hour = h });
-      Yuka.State.set tab Minutes
+    let t =
+      match kind with
+      | Hours -> Locale.to_time { d with hour = hour_at p }
+      | _ -> Locale.to_time { d with minute = fst (angle_value 6. p) mod 60 }
     in
-    if twelve then
-      dial
-        (List.init 12 (fun i ->
-             let h12 = if i = 0 then 12 else i in
-             let h = (i mod 12) + if d.hour >= 12 then 12 else 0 in
-             (i, 40., string_of_int h12, d.hour = h, pick h)))
-    else
-      dial
-        (List.init 12 (fun i -> (i, 40., (if i = 0 then "00" else string_of_int i), d.hour = i, pick i))
-        @ List.init 12 (fun i -> (i, 26., string_of_int (i + 12), d.hour = i + 12, pick (i + 12))))
+    if finish then begin
+      set t;
+      if kind = Hours then Yuka.State.set tab Minutes
+    end
+    else show t
   in
-  let minutes () =
-    let d = Locale.of_time (Yuka.State.get time) in
-    dial
-      (List.init 12 (fun i ->
-           let m = i * 5 in
-           (i, 40., Printf.sprintf "%02d" m, d.minute = m, fun () -> with_date (fun d -> { d with minute = m }))))
+  let dragging = ref false in
+  let number ~inner ~selected index label =
+    let x, y = positions.(index) in
+    Yuka.element "span"
+      [ Yuka.attr "class" (if inner then "picker-number inner" else "picker-number");
+        Yuka.hole_attr "data-selected" (fun () -> if selected () then Some "" else None);
+        Yuka.attr "style" (Printf.sprintf "transform:translate(%gpx,%gpx)" x y) ]
+      [ Yuka.text label ]
+  in
+  let numbers kind =
+    match kind with
+    | Hours when twelve ->
+        List.init 12 (fun i ->
+            let h = i + 1 in
+            number ~inner:false h (string_of_int h) ~selected:(fun () -> let c = hour () in if h = 12 then c = 12 || c = 0 else c = h || c - 12 = h))
+    | Hours ->
+        List.init 24 (fun h ->
+            number ~inner:(h = 0 || h > 12) h (if h = 0 then "00" else string_of_int h) ~selected:(fun () -> hour () = h))
+    | _ ->
+        List.init 12 (fun i ->
+            let m = i * 5 in
+            number ~inner:false (if i = 0 then 12 else i) (Printf.sprintf "%02d" m) ~selected:(fun () -> minute () = m))
+  in
+  let dial kind =
+    Yuka.element "div" [ Yuka.attr "class" "picker-clock-box" ]
+      [
+        Yuka.element "div" [ Yuka.attr "class" "picker-clock" ]
+          ([
+             Yuka.element "div"
+               [ Yuka.attr "class" "picker-mask"; Yuka.attr "role" "menu"; Yuka.attr "tabindex" "-1";
+                 Yuka.on "pointerdown" (fun e ->
+                     Yuka.Event.prevent_default e;
+                     !Platform.capture e;
+                     dragging := true;
+                     pick kind e ~finish:false);
+                 Yuka.on "pointermove" (fun e -> if !dragging then pick kind e ~finish:false);
+                 Yuka.on "pointerup" (fun e ->
+                     if !dragging then begin
+                       dragging := false;
+                       pick kind e ~finish:true
+                     end);
+                 Yuka.on "pointercancel" (fun _ -> dragging := false) ]
+               [];
+             Yuka.element "div" [ Yuka.attr "class" "picker-pin" ] [];
+             (* ClockPointer: 2px from the center, 40% of the dial long (26%
+                to the inner ring), a thumb of 32px at its end; a minute
+                between the numbers shows a dot in it. *)
+             Yuka.element "div"
+               [ Yuka.attr "class" "picker-pointer";
+                 Yuka.hole_attr "style" (fun () ->
+                     let angle, inner =
+                       match kind with
+                       | Hours ->
+                           let v = hour () in
+                           ((30 * v) - (if v > 12 then 360 else 0), (not twelve) && (v = 0 || v > 12))
+                       | _ -> (6 * minute (), false)
+                     in
+                     Some (Printf.sprintf "height:%s;transform:rotateZ(%ddeg)" (if inner then "26%" else "40%") angle)) ]
+               [ Yuka.element "div"
+                   [ Yuka.attr "class" "picker-thumb";
+                     Yuka.hole_attr "data-point" (fun () -> if kind = Minutes && minute () mod 5 <> 0 then Some "" else None) ]
+                   [] ];
+           ]
+          @ numbers kind);
+      ]
   in
   Yuka.hole (fun () ->
       match Yuka.State.get mode with
@@ -203,21 +279,23 @@ let[@client] make ~(name : string) ~(id : string) ~(value : string) ~(label : st
                         Yuka.element "div" [ Yuka.attr "class" "menu-backdrop"; Yuka.on "click" (fun _ -> Yuka.State.set opened false) ] [];
                         Yuka.element "div" [ Yuka.attr "class" "paper picker"; Yuka.attr "role" "dialog"; Yuka.attr "aria-label" label ]
                           [
-                            header ();
+                            Yuka.hole header;
                             Yuka.element "div" [ Yuka.attr "class" "picker-tabs" ]
                               [
                                 Yuka.element "button"
                                   [ Yuka.attr "type" "button"; Yuka.attr "aria-label" "Date";
-                                    Yuka.attr "class" (if Yuka.State.get tab = Date then "picker-tab active" else "picker-tab");
+                                    Yuka.hole_attr "class" (fun () -> Some (if Yuka.State.get tab = Date then "picker-tab active" else "picker-tab"));
                                     Yuka.on "click" (fun _ -> Yuka.State.set tab Date) ]
                                   [ Icons.svg Icons.calendar ];
                                 Yuka.element "button"
                                   [ Yuka.attr "type" "button"; Yuka.attr "aria-label" "Time";
-                                    Yuka.attr "class" (if Yuka.State.get tab <> Date then "picker-tab active" else "picker-tab");
+                                    Yuka.hole_attr "class" (fun () -> Some (if Yuka.State.get tab <> Date then "picker-tab active" else "picker-tab"));
                                     Yuka.on "click" (fun _ -> Yuka.State.set tab Hours) ]
                                   [ Icons.svg Icons.clock ];
                               ];
-                            (match Yuka.State.get tab with Date -> month_grid () | Hours -> hours () | Minutes -> minutes ());
+                            (* The dial reads the time only in its holes, so a drag
+                               keeps its element. *)
+                            Yuka.hole (fun () -> match Yuka.State.get tab with Date -> month_grid () | k -> dial k);
                           ];
                       ]);
             ])
