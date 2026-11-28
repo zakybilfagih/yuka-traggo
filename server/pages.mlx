@@ -398,7 +398,7 @@ let span_card ?back ~settings ~tag_defs ~notes (sp : Traggo_core.Model.time_span
   let show_date = match sp.end_user with Some e -> Timespan.day e <> Timespan.day sp.start_user | None -> false in
   let tags = Timespan.tags_to_string sp.span_tags in
   let show_notes = sp.note <> "" || notes = Some sp.id in
-  <div class_="paper span-card">
+  <div class_="paper span-card" data_span=(string_of_int sp.id)>
     (post_form ~class_:"span-form autosave" ~action:"span_save" ~key:form
        (Yuka.fragment
           [
@@ -486,14 +486,35 @@ let timesheet_list ~(session : Ui.session) ~(timesheet : Loaders.timesheet) ~pag
             </More_menu>
           </Yuka.Client>
         </div>)
-        (if t.timers = [] then Yuka.empty
-         else
-           Yuka.fragment
-             (<h2 class_="day-heading">"Active Timers"</h2> :: List.map (span_card ~settings ~tag_defs:t.tag_defs ~notes) t.timers))
-        (Yuka.fragment
-           (List.concat_map
-              (fun (h, l) -> <h2 class_="day-heading">(Yuka.text h)</h2> :: List.map (span_card ~settings ~tag_defs:t.tag_defs ~notes) l)
-              days))
+        (* The changes of Start, Stop, Continue and Delete before the
+           server answers (Pending_cards). *)
+        (let pending ~kind ~heading =
+           <Yuka.Client>
+             <Pending_cards kind heading timers=(List.map (fun (sp : Model.time_span) -> sp.id) t.timers)
+               tags=(List.map (fun (d : Model.tag) -> (d.key, d.color)) t.tag_defs)
+               locale=(Locale.to_string settings.date_locale) fancy=(settings.input_style = Fancy) offset=t.offset />
+           </Yuka.Client>
+         in
+         let today_heading = Timespan.heading ~locale:settings.date_locale ~today wall_now in
+         Yuka.fragment
+           [
+             (if t.timers = [] then pending ~kind:"timers" ~heading:"Active Timers"
+              else
+                Yuka.fragment
+                  (<h2 class_="day-heading" id="active-timers">"Active Timers"</h2>
+                  :: pending ~kind:"timers" ~heading:""
+                  :: List.map (span_card ~settings ~tag_defs:t.tag_defs ~notes) t.timers));
+             (match days with
+              | (h, _) :: _ when h = today_heading -> Yuka.empty
+              | _ -> pending ~kind:"today" ~heading:today_heading);
+             Yuka.fragment
+               (List.concat_map
+                  (fun (h, l) ->
+                    <h2 class_="day-heading">(Yuka.text h)</h2>
+                    :: (if h = today_heading then [ pending ~kind:"today" ~heading:"" ] else [])
+                    @ List.map (span_card ~settings ~tag_defs:t.tag_defs ~notes) l)
+                  days);
+           ])
         (if List.length t.spans >= pages * Loaders.page_size then
            <Yuka.Client><More_link href=(Routes.timesheet_list ~pages:(pages + 1) ()) /></Yuka.Client>
          else Yuka.empty)

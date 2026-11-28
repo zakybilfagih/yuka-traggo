@@ -979,3 +979,6 @@ form[data-yuka-action] { display: contents; }
 .range-form { display: flex; align-items: center; }
 .range-fields { display: flex; flex-direction: column; }
 .range-chip > .inline-form, .cal-start > div { display: contents; }
+
+/* A card of a change that waits for the server (Pending_cards). */
+.span-card.pending { pointer-events: none; }

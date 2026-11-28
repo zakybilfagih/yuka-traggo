@@ -1,0 +1,94 @@
+(* The cards of the changes of the timesheet list that wait for the server
+   (Pending): with [kind] "timers", the running timers that Start and
+   Continue add, and a style that hides the cards that Stop and Delete
+   remove; with [kind] "today", the spans that Stop ends, on top of today's.
+   [heading]: shown above the cards when the page has none for them.
+   [timers]: the ids of the page's running timers, whose heading the style
+   hides when none is left. [tags]: (key, color) of the user's tags.
+   [offset]: of the user's time zone, in seconds. The cards look as the
+   page's span cards, with no form: the page that the save brings replaces
+   them. *)
+
+let card ~tags ~locale ~fancy ~offset ~start ~end_ tag_text =
+  let wall t = t +. Float.of_int offset in
+  let chip t =
+    let key = match String.index_opt t ':' with Some i -> String.sub t 0 i | None -> t in
+    let c = Option.value (List.assoc_opt key tags) ~default:"gray" in
+    <button type_=`button class_="chip" tabindex=(-1) style=("background:" ^ c ^ ";color:" ^ Color.text_on c)>(Yuka.text t)</button>
+  in
+  let field label t =
+    if fancy then
+      let fmt = Locale.input_format locale ~show_date:false in
+      <div class_="fancy-date">
+        <button type_=`button class_="icon-button" tabindex=(-1) aria_label=("Pick " ^ label)>(Icons.svg Icons.event)</button>
+        <label class_="time-field fancy">
+          <span>(Yuka.text label)</span>
+          <input aria_label=label readonly=true tabindex=(-1) size=(String.length fmt + 1) value=(Locale.format locale fmt (wall t)) />
+        </label>
+      </div>
+    else
+      <label class_="time-field">
+        <span>(Yuka.text label)</span>
+        <input type_=`datetime_local aria_label=label readonly=true tabindex=(-1) value=(Locale.format locale Date_input.local_format (wall t)) />
+      </label>
+  in
+  <div class_="paper span-card pending" aria_busy=true>
+    <div class_="span-form">
+      <div class_="span-row">
+        <div class_="span-tags">
+          <div class_="tag-input">
+            (Yuka.fragment (List.map chip (List.filter (( <> ) "") (String.split_on_char ' ' tag_text))))
+            <input class_="tag-text" placeholder="Enter Tags" aria_label="Tags" readonly=true tabindex=(-1) />
+          </div>
+        </div>
+        <div class_="span-times">
+          (field "start" start)
+          (match end_ with
+           | Some e ->
+               Yuka.fragment
+                 [ field "end" e; <span class_="duration" title="The amount of time between from and to">(Yuka.text (Duration.text (e -. start)))</span> ]
+           | None ->
+               Yuka.fragment [ <button type_=`button class_="button text" tabindex=(-1)>"Stop"</button>; <Elapsed since=start /> ])
+        </div>
+        <div class_="more-menu"><span class_="icon-button">(Icons.svg Icons.more)</span></div>
+      </div>
+    </div>
+  </div>
+
+let[@client] make ~(kind : string) ~(heading : string) ~(timers : int list) ~(tags : (string * string) list)
+    ~(locale : string) ~(fancy : bool) ~(offset : int) () =
+  let locale = Locale.of_string locale in
+  (* The changes that had succeeded when this page came: it shows them. *)
+  let shown = List.filter (fun (e : Pending.entry) -> e.ok) (Yuka.State.peek Pending.entries) in
+  Yuka.Effect.after Pending.settle;
+  let waiting () = List.filter (fun e -> not (List.memq e shown)) (Yuka.State.get Pending.entries) in
+  let card = card ~tags ~locale ~fancy ~offset in
+  let style () =
+    let gone =
+      List.filter_map (fun (e : Pending.entry) -> match e.change with Deleted id | Stopped { id; _ } -> Some id | Started _ -> None) (waiting ())
+    in
+    let started = List.exists (fun (e : Pending.entry) -> match e.change with Started _ -> true | _ -> false) (waiting ()) in
+    String.concat ""
+      (List.map (fun id -> Printf.sprintf ".span-card[data-span=\"%d\"]{display:none}" id) gone
+      @ if timers <> [] && (not started) && List.for_all (fun id -> List.mem id gone) timers then [ "#active-timers{display:none}" ] else [])
+  in
+  let cards () =
+    List.rev
+      (List.filter_map
+         (fun (e : Pending.entry) ->
+           match (kind, e.change) with
+           | "timers", Started { tags; at } -> Some (card ~start:at ~end_:None tags)
+           | "today", Stopped { tags; start; at; _ } ->
+               let start = Option.value (Date_input.of_local start) ~default:(at +. Float.of_int offset) -. Float.of_int offset in
+               Some (card ~start ~end_:(Some at) tags)
+           | _ -> None)
+         (waiting ()))
+  in
+  Yuka.fragment
+    [
+      (if kind = "timers" then <style>(Yuka.text (style ()))</style> else Yuka.empty);
+      Yuka.hole (fun () ->
+          match cards () with
+          | [] -> Yuka.empty
+          | l -> Yuka.fragment ((if heading = "" then [] else [ <h2 class_="day-heading">(Yuka.text heading)</h2> ]) @ l));
+    ]
