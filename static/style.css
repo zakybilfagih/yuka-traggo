@@ -423,10 +423,13 @@ body {
 
 .table th { font-weight: 500; line-height: 1.5rem; }
 .table td { height: 81px; }
-.table tr.selected { background: var(--selected); }
+/* Material UI 4's selected TableRow: the hover color of the theme. */
+.table tr.selected { background: var(--hover); }
 .table .actions { text-align: right; white-space: nowrap; }
 .table .actions-head { width: 150px; }
-.table td.actions > * { vertical-align: middle; }
+/* Also the buttons of a Post_form inside the cell (its island and form
+   take no box). */
+.table td.actions > *, .table td.actions .icon-button { vertical-align: middle; }
 .table .inline-form { display: inline; }
 
 .standard-input, .table select, .standard-field select {
