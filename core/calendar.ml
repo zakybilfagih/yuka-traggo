@@ -85,21 +85,17 @@ let segment ~start ~end_ d =
   let a = Float.max start s0 and b = Float.min end_ s1 in
   if b > a || (start = end_ && start >= s0 && start < s1) then Some (a -. s0, b -. s0) else None
 
-(** What getElementContent of CalendarPage.tsx shows in an event, as data:
-    the "9:00 AM - 10:00 AM" line, the duration on its right (spans that
-    have ended), the tags and how many lines they get. *)
-type content =
-  | Single_title  (** The tags on one line, cut with an ellipsis. *)
-  | Single_date  (** The date line alone (no tags). *)
-  | Date_single  (** The date line, then the tags on one line. *)
-  | Clamp of int  (** The tags only, over this many lines. *)
-  | Date_clamp of int  (** The date line, then the tags over this many lines. *)
+(** The quarter hours of an event. *)
+let lines ~start ~end_ = int_of_float (Float.floor ((end_ -. start) /. 60.)) / 15
 
-let content ~start ~end_ ~has_end ~title =
-  let lines = int_of_float (Float.floor ((end_ -. start) /. 60.)) / 15 in
-  if lines < 2 then if title <> "" then Single_title else Single_date
-  else if lines = 2 then if has_end then Date_single else Clamp 2
-  else Date_clamp (lines - 1)
+type content = App_shared.Cal_tags.content =
+  | Single_title
+  | Single_date
+  | Date_single
+  | Clamp of int
+  | Date_clamp of int
+
+let content ~start ~end_ ~has_end ~title = App_shared.Cal_tags.content ~lines:(lines ~start ~end_) ~has_end ~title
 
 let date_line ~locale ~start ~end_ ~has_end = lt ~locale start ^ " - " ^ if has_end then lt ~locale end_ else "now"
 

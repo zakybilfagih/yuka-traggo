@@ -7,7 +7,9 @@
    field with that string; once the island runs it shows the chips.
    [tags]: (key, color, usages) of the user's tag definitions. [id]: of the
    posted field, which gets a change event on each change, for autosave.
-   [create]: the page that creates a tag, given ?key= and ?back=. *)
+   [create]: the page that creates a tag, given ?key= and ?back=. [span]:
+   the span of a card, whose calendar event shows each change at once
+   (Cal_tags). *)
 
 type mode = Plain | Chips
 
@@ -20,14 +22,14 @@ let parse s =
 let label (k, v) = k ^ ":" ^ v
 
 let[@client] make ~(name : string) ~(id : string) ~(value : string)
-    ~(tags : (string * string * int) list) ~(create : string) ~(back : string) () =
+    ~(tags : (string * string * int) list) ~(create : string) ~(back : string) ~(span : int option) () =
   let mode = Yuka.State.make Plain in
   let entries = Yuka.State.make (parse value) in
   let current = Yuka.State.make "" in
   let highlighted = Yuka.State.make 0 in
   let error = Yuka.State.make "" in
   let opened = Yuka.State.make false in
-  Yuka.Effect.after (fun () -> Yuka.State.set mode Chips);
+  Yuka.Effect.after ~cleanup:(fun () -> Option.iter Cal_tags.clear span) (fun () -> Yuka.State.set mode Chips);
   let color k = match List.find_opt (fun (k', _, _) -> k' = k) tags with Some (_, c, _) -> c | None -> "gray" in
   let known k = List.exists (fun (k', _, _) -> k' = k) tags in
   (* The chips only: a half-typed tag is not saved. *)
@@ -35,6 +37,7 @@ let[@client] make ~(name : string) ~(id : string) ~(value : string)
   let changed () = !Platform.changed id in
   let set_entries l =
     Yuka.State.set entries l;
+    Option.iter (fun s -> Cal_tags.set s (full ())) span;
     changed ()
   in
   (* The key and value typed so far. *)

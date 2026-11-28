@@ -1,0 +1,33 @@
+(* The label of an event of the calendar: its link to the span's card,
+   with the date line and the tags, in the colors of the tags. The tags
+   are [tags], or those of the span's open card (Cal_tags), so a change in
+   the card shows on the event at once. *)
+
+let[@client] make ~(id : int) ~(tags : string) ~(href : string) ~(date : string) ~(duration : string) ~(lines : int)
+    ~(has_end : bool) ~(dark : bool) () =
+  Yuka.hole (fun () ->
+      let title = Cal_tags.tags id ~default:tags in
+      let key = String.split_on_char ' ' title |> List.filter (( <> ) "") |> List.sort compare |> String.concat " " in
+      let bg = Color.calculate ~dark `Bold key and border = Color.calculate ~dark `None key in
+      let date =
+        Yuka.fragment
+          [ Yuka.text date; (if duration = "" then Yuka.empty else <span class_="cal-duration">(Yuka.text duration)</span>) ]
+      in
+      let single = <span class_="ellipsis-single" title>(Yuka.text title)</span> in
+      let clamp n =
+        Yuka.element "span"
+          [ Yuka.attr "class" "ellipsis"; Yuka.attr "title" title; Yuka.attr "style" ("-webkit-line-clamp:" ^ string_of_int n) ]
+          [ Yuka.text title ]
+      in
+      let body =
+        match Cal_tags.content ~lines ~has_end ~title with
+        | Single_title -> [ single ]
+        | Single_date -> [ date ]
+        | Date_single -> [ date; single ]
+        | Clamp n -> [ clamp n ]
+        | Date_clamp n -> [ date; Yuka.element "br" [] []; clamp n ]
+      in
+      Yuka.element "a"
+        [ Yuka.attr "class" "cal-event-link"; Yuka.attr "href" href; Yuka.attr "title" title; Yuka.attr "data-yuka-prefetch" "off";
+          Yuka.attr "style" (Printf.sprintf "background:%s;border-color:%s;color:%s" bg border (Color.contrast_text bg)) ]
+        body)
