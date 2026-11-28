@@ -41,6 +41,9 @@ let autosave : (string -> unit) -> unit =
   });
 }|}]
 
+let submit : string -> unit =
+  [%mel.raw {|function (id) { var e = document.getElementById(id), f = e && e.closest("form"); if (f) f.requestSubmit() }|}]
+
 let pathname : unit -> string = [%mel.raw {|function () { return location.pathname }|}]
 
 (* The card of a span on the calendar (.cal-popup, data-for its id) sits
@@ -225,4 +228,5 @@ let () =
   Platform.pathname := pathname;
   Platform.every := every;
   Platform.changed := changed;
+  Platform.submit := submit;
   Yuka.render ~islands:Yuka_islands.registry ~transitions:true ()

@@ -17,5 +17,8 @@ let changed : (string -> unit) ref = ref (fun _ -> ())
     stops it. *)
 let calendar : (string -> (string -> unit) -> unit -> unit) ref = ref (fun _ _ () -> ())
 
+(** [submit id] submits the form of the element with this id. *)
+let submit : (string -> unit) ref = ref (fun _ -> ())
+
 (** The path of the page, without its query. *)
 let pathname : (unit -> string) ref = ref (fun () -> "")

@@ -78,13 +78,15 @@ let[@client] make ~(name : string) ~(id : string) ~(value : string)
         let found = if v <> "" && not (List.mem v found) then v :: found else found in
         List.map (fun v -> `Value (k, v)) found
     | k, _ ->
+        (* suggest.ts's suggestTag: the special items count 0 usages, so
+           after the stable sort by usages they come after the keys used. *)
         let keys =
           List.filter (fun (k', _, _) -> String.starts_with ~prefix:k k' && not (List.mem k' used)) (all ())
-          |> List.sort (fun (_, _, a) (_, _, b) -> compare b a)
-          |> List.map (fun (k', _, _) -> `Key k')
+          |> List.map (fun (k', _, n) -> (`Key k', n))
         in
-        let keys = if List.mem k used then `Used k :: keys else keys in
-        List.filteri (fun i _ -> i < 5) (if k <> "" && not (known k) then `Create k :: keys else keys)
+        let keys = if k <> "" && not (known k) then (`Create k, 0) :: keys else keys in
+        let keys = if List.mem k used then (`Used k, 0) :: keys else keys in
+        List.stable_sort (fun (_, a) (_, b) -> compare b a) keys |> List.filteri (fun i _ -> i < 5) |> List.map fst
   in
   let choose = function
     | `Key k -> Yuka.State.set current (k ^ ":")
@@ -216,9 +218,15 @@ let[@client] make ~(name : string) ~(id : string) ~(value : string)
     | "ArrowUp" when n > 0 ->
         Yuka.Event.prevent_default event;
         Yuka.State.update highlighted (fun i -> (i + n - 1) mod n)
-    | "Enter" when Yuka.State.get current <> "" ->
+    (* TagSelector: Enter takes the highlighted suggestion, also with
+       nothing typed; Ctrl+Enter with nothing typed submits the form (the
+       tracker's start). *)
+    | "Enter" when n > 0 && not (Yuka.State.get current = "" && Yuka.Event.ctrl_key event) ->
         Yuka.Event.prevent_default event;
         (match List.nth_opt (suggestions ()) (Yuka.State.get highlighted) with Some s -> choose s | None -> ())
+    | "Enter" when Yuka.State.get current = "" && Yuka.Event.ctrl_key event ->
+        Yuka.Event.prevent_default event;
+        !Platform.submit id
     | "Backspace" when Yuka.State.get current = "" && Yuka.State.get entries <> [] ->
         Yuka.Event.prevent_default event;
         let l = Yuka.State.get entries in
