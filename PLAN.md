@@ -186,7 +186,9 @@ and its pages checked in a browser against the reference.
 8. [x] **Dashboards and statistics**: the ported `time`, `statistics`, and
    `dashboard` logic and tests, dashboards and ranges CRUD, entries with tag
    filters, the SVG charts and tables, the grid layout and edit mode.
-9. [ ] **Deploy**: the Railway image and volume, README.
+9. [x] **Deploy**: the Railway image and volume, README. The image takes
+   the server built on the host (glibc 2.43+) and keeps the database on the
+   volume at `/data`; `YUKA_SECURE=1` makes the cookies secure behind HTTPS.
 
 ## Out of scope
 

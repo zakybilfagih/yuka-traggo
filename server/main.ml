@@ -1,6 +1,7 @@
 (* Traggo on Yuka. Configuration as Traggo's (TRAGGO_* and .env, see
    core/config.ml), plus YUKA_SECRET, which signs the session cookie and the
-   CSRF tokens. As Traggo, it listens on every interface. *)
+   CSRF tokens, and YUKA_SECURE=1, which makes the cookies secure for a site
+   behind HTTPS. As Traggo, it listens on every interface. *)
 
 open Traggo_core
 
@@ -42,6 +43,7 @@ let () =
   let yuka_config =
     Yuka.Server.config ~assets ~public:[ ("/static", file "static") ] ~styles:[ "/static/style.css" ] ~dev ()
   in
+  Ui.secure := Sys.getenv_opt "YUKA_SECURE" = Some "1";
   let sessions = Yuka_server.sessions ~secure:!Ui.secure ~secret () in
   Ui.sessions := Some sessions;
   Ui.pass_strength := config.pass_strength;
