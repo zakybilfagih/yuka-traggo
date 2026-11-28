@@ -80,12 +80,14 @@ type dashboard_save = { id : int option; name : string } [@@deriving form]
 let dashboard_save = Yuka.Form.action ~name:"dashboard_save" ~fields:dashboard_save_form ~output:answer_codec
 
 (** The tracker ([id] [None]) and a time span card. Absent fields keep
-    the span's. [op] is the button pressed: [stop], [continue], [delete];
+    the span's. [tags] and [note] are lists so that an empty field
+    (no tags, no note) differs from an absent one: [Form.option] reads
+    both as [None]. [op] is the button pressed: [stop], [continue], [delete];
     none is a save (the autosave on each change). *)
 type span_save = {
   id : int option;
-  tags : string option;
-  note : string option;
+  tags : string list;
+  note : string list;
   start : string option;
   end_ : string option;
   op : string option;

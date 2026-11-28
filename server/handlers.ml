@@ -45,7 +45,8 @@ let answered req back p =
 
 let span_fields fields ~id : App_shared.Actions.span_save =
   let opt k = List.assoc_opt k fields in
-  { id; tags = opt "tags"; note = opt "note"; start = opt "start"; end_ = opt "end"; op = None; back = opt "back" }
+  let all k = Option.to_list (opt k) in
+  { id; tags = all "tags"; note = all "note"; start = opt "start"; end_ = opt "end"; op = None; back = opt "back" }
 
 let back_of fields = Forms.back_or Forms.list_page (List.assoc_opt "back" fields)
 

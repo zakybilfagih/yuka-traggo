@@ -159,7 +159,7 @@ let span_save req ({ id; tags; note; start; end_; op; back } : A.span_save) =
       in
       match id with
       | None ->
-          let str = Option.value tags ~default:"" in
+          let str = match tags with t :: _ -> t | [] -> "" in
           with_tags ~prefill:str str (fun tags ->
               let now = Unix.gettimeofday () in
               let start, end_ =
@@ -183,7 +183,7 @@ let span_save req ({ id; tags; note; start; end_; op; back } : A.span_save) =
               match sp with
               | None -> fail (Printf.sprintf "time span with id %d does not exist" id)
               | Some sp ->
-                  let str = match tags with Some t -> t | None -> Timespan.tags_to_string sp.span_tags in
+                  let str = match tags with t :: _ -> t | [] -> Timespan.tags_to_string sp.span_tags in
                   with_tags str (fun tags ->
                       let start = Option.value (time_value start ~offset ~stored:(Some (sp.start_utc, sp.start_user))) ~default:sp.start_utc in
                       let end_ =
@@ -193,7 +193,7 @@ let span_save req ({ id; tags; note; start; end_; op; back } : A.span_save) =
                             Some (if e < start then start +. 900. else e)
                         | _ -> None
                       in
-                      let note = Option.value note ~default:sp.note in
+                      let note = match note with n :: _ -> n | [] -> sp.note in
                       let* r = Db.update_span ~user_id ~id ~start ~end_ ~offset ~tags ~note in
                       let on_calendar = String.starts_with ~prefix:"/timesheet/calendar" back in
                       let stay = back = list_page || (on_calendar && start = sp.start_utc && end_ = sp.end_utc) in
