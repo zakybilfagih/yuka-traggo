@@ -56,6 +56,20 @@ let capture : Yuka.Event.t -> unit =
 let submit : string -> unit =
   [%mel.raw {|function (id) { var e = document.getElementById(id), f = e && e.closest("form"); if (f) f.requestSubmit() }|}]
 
+(* Show Notes of a time span's menu shows or hides the card's note field,
+   with no navigation, as TimeSpan.tsx's toggleShowingNotes. *)
+let notes_toggle : unit -> unit =
+  [%mel.raw
+    {|function () {
+  document.addEventListener("click", function (e) {
+    var a = e.target && e.target.closest && e.target.closest("a.notes-toggle");
+    var card = a && a.closest(".span-card"), field = card && card.querySelector(".note-field");
+    if (!field || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    field.hidden = !field.hidden;
+  }, true);
+}|}]
+
 let pathname : unit -> string = [%mel.raw {|function () { return location.pathname }|}]
 
 (* The card of a span on the calendar (.cal-popup, data-for its id) sits
@@ -235,6 +249,7 @@ let () =
   autosave go;
   dashboard_drag go;
   calendar_popup ();
+  notes_toggle ();
   Platform.calendar := calendar;
   Platform.now := now;
   Platform.pathname := pathname;

@@ -381,6 +381,7 @@ body {
   font-size: 1rem;
   line-height: 1.5;
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -568,6 +569,7 @@ body {
 }
 .time-field input:focus { outline: none; border-bottom: 2px solid var(--primary); }
 .note-field { margin: 4px 0 0; }
+.note-field[hidden] { display: none; }
 .note-field textarea { resize: vertical; }
 .js .save-button { display: none; }
 .more-menu { position: relative; }

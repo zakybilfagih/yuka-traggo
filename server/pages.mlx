@@ -426,19 +426,22 @@ let span_card ?back ~settings ~tag_defs ~notes (sp : Traggo_core.Model.time_span
                      [
                        (if sp.end_utc <> None then op_button ~op:"continue" "Continue" else Yuka.empty);
                        <a class_="menu-item" href=(Routes.timesheet_list ~prefill:tags ()) data_yuka_transition="off">"Copy tags"</a>;
-                       (if show_notes then Yuka.empty
-                        else <a class_="menu-item" href=(Routes.timesheet_list ~notes:sp.id ()) data_yuka_transition="off">"Show Notes"</a>);
+                       (* TimeSpan.tsx's Show Notes toggles the note field
+                          (client/main.ml); without JavaScript it loads the
+                          list with the note shown, or hidden. *)
+                       <a class_="menu-item notes-toggle" data_yuka_transition="off"
+                         href=(if show_notes then Routes.timesheet_list () else Routes.timesheet_list ~notes:sp.id ())>"Show Notes"</a>;
                        op_button ~op:"delete" "Delete";
                      ])
                 </More_menu>
               </Yuka.Client>
             </div>;
-            (if show_notes then
-               <label class_="standard-field note-field">
-                 <span>"Note"</span>
-                 (Yuka.element "textarea" [ Yuka.attr "name" "note"; Yuka.attr "class" "standard-input"; Yuka.attr "rows" "1" ] [ Yuka.text sp.note ])
-               </label>
-             else Yuka.empty);
+            Yuka.element "label"
+              ([ Yuka.attr "class" "standard-field note-field" ] @ if show_notes then [] else [ Yuka.attr "hidden" "" ])
+              [
+                <span>"Note"</span>;
+                Yuka.element "textarea" [ Yuka.attr "name" "note"; Yuka.attr "class" "standard-input"; Yuka.attr "rows" "1" ] [ Yuka.text sp.note ];
+              ];
           ]))
   </div>
 
