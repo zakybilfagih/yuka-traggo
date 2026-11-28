@@ -61,6 +61,13 @@ let submit : string -> unit =
 let notes_toggle : unit -> unit =
   [%mel.raw
     {|function () {
+  if (!(window.CSS && CSS.supports("field-sizing", "content"))) {
+    var fit = function (t) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px" };
+    var all = function () { document.querySelectorAll(".note-field textarea").forEach(fit) };
+    document.addEventListener("input", function (e) { if (e.target.matches && e.target.matches(".note-field textarea")) fit(e.target) });
+    new MutationObserver(all).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+    all();
+  }
   document.addEventListener("click", function (e) {
     var a = e.target && e.target.closest && e.target.closest("a.notes-toggle");
     var card = a && a.closest(".span-card"), field = card && card.querySelector(".note-field");

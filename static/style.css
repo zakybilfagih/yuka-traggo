@@ -570,7 +570,10 @@ body {
 .time-field input:focus { outline: none; border-bottom: 2px solid var(--primary); }
 .note-field { margin: 4px 0 0; }
 .note-field[hidden] { display: none; }
-.note-field textarea { resize: vertical; }
+/* Material UI's multiline TextField (TextareaAutosize): one row that grows
+   with the note, with no resize handle (client/main.ml sizes it where the
+   browser lacks field-sizing). */
+.note-field textarea { resize: none; overflow: hidden; field-sizing: content; min-height: 1lh; }
 .js .save-button { display: none; }
 .more-menu { position: relative; }
 .more-menu summary { list-style: none; cursor: pointer; }
