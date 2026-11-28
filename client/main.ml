@@ -43,6 +43,32 @@ let autosave : (string -> unit) -> unit =
 
 let pathname : unit -> string = [%mel.raw {|function () { return location.pathname }|}]
 
+(* The card of a span on the calendar (.cal-popup, data-for its id) sits
+   at its event, as Traggo's Popper: under it and centered on it, or above
+   it when there is no room below, kept inside the calendar, and placed
+   again when the grid scrolls or the window resizes. Without JavaScript
+   the CSS centers it. *)
+let calendar_popup : unit -> unit =
+  [%mel.raw
+    {|function () {
+  var place = function () {
+    var pop = document.querySelector(".cal-popup[data-for]"), cal = pop && pop.closest(".calendar");
+    if (!cal) return;
+    var ev = cal.querySelector('.cal-event[data-id="' + pop.dataset.for + '"]');
+    if (!ev) return;
+    var c = cal.getBoundingClientRect(), a = ev.getBoundingClientRect();
+    var w = pop.offsetWidth, h = pop.offsetHeight, m = 5;
+    var left = Math.max(m, Math.min(c.width - w - m, a.left - c.left + a.width / 2 - w / 2));
+    var below = a.bottom - c.top, above = a.top - c.top - h;
+    var top = below + h <= c.height - m || above < m ? below : above;
+    top = Math.max(m, Math.min(c.height - h - m, top));
+    pop.style.left = left + "px"; pop.style.top = top + "px"; pop.style.transform = "none";
+  };
+  new MutationObserver(place).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener("scroll", place, true);
+  window.addEventListener("resize", place);
+}|}]
+
 (* The drag of the calendar (Calendar_drag): FullCalendar's select (at
    least 20px, as its selectMinDistance) posts a new span, a drag of an
    event that has ended moves it by slots of 15 minutes and days, a drag of
@@ -193,6 +219,7 @@ let () =
   setup ();
   autosave go;
   dashboard_drag go;
+  calendar_popup ();
   Platform.calendar := calendar;
   Platform.now := now;
   Platform.pathname := pathname;

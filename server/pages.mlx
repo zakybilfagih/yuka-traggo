@@ -666,7 +666,7 @@ let timesheet_calendar ~(session : Ui.session) ~(calendar : Loaders.calendar) ~v
                    [ Yuka.attr "class" "cal-backdrop"; Yuka.attr "href" back; Yuka.attr "aria-label" "Close";
                      Yuka.attr "data-yuka-prefetch" "off" ]
                    [];
-                 <div class_="cal-popup">(span_card ~back:(cal_url ~span:sp.id ~view c.date) ~settings:session.settings ~tag_defs:c.tag_defs ~notes:None sp)</div>;
+                 <div class_="cal-popup" data_for=(string_of_int sp.id)>(span_card ~back:(cal_url ~span:sp.id ~view c.date) ~settings:session.settings ~tag_defs:c.tag_defs ~notes:None sp)</div>;
                ])
         <Yuka.Client><Calendar_drag url=back /></Yuka.Client>
       </div>)
