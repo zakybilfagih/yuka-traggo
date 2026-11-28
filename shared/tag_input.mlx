@@ -7,11 +7,18 @@
    field with that string; once the island runs it shows the chips.
    [tags]: (key, color, usages) of the user's tag definitions. [id]: of the
    posted field, which gets a change event on each change, for autosave.
-   [create]: the page that creates a tag, given ?key= and ?back=. [span]:
+   [span]:
    the span of a card, whose calendar event shows each change at once
-   (Cal_tags). *)
+   (Cal_tags). With JavaScript, "create tag" opens Traggo's Create Tag
+   dialog here, as TagSelector's AddTagDialog: the page stays, and the new
+   tag goes in the field. Its fields have no name and their change events
+   stop in it, so the span's form neither posts nor autosaves them. *)
 
 type mode = Plain | Chips
+
+(* The tags created on this page (key, color), for every tag field of it:
+   the page's [tags] do not have them. Only the browser writes it. *)
+let created = Yuka.State.make ([] : (string * string) list)
 
 let parse s =
   String.split_on_char ' ' s
@@ -22,7 +29,7 @@ let parse s =
 let label (k, v) = k ^ ":" ^ v
 
 let[@client] make ~(name : string) ~(id : string) ~(value : string)
-    ~(tags : (string * string * int) list) ~(create : string) ~(back : string) ~(span : int option) () =
+    ~(tags : (string * string * int) list) ~(span : int option) () =
   let mode = Yuka.State.make Plain in
   let entries = Yuka.State.make (parse value) in
   let current = Yuka.State.make "" in
@@ -30,8 +37,16 @@ let[@client] make ~(name : string) ~(id : string) ~(value : string)
   let error = Yuka.State.make "" in
   let opened = Yuka.State.make false in
   Yuka.Effect.after ~cleanup:(fun () -> Option.iter Cal_tags.clear span) (fun () -> Yuka.State.set mode Chips);
-  let color k = match List.find_opt (fun (k', _, _) -> k' = k) tags with Some (_, c, _) -> c | None -> "gray" in
-  let known k = List.exists (fun (k', _, _) -> k' = k) tags in
+  let all () = tags @ List.map (fun (k, c) -> (k, c, 0)) (Yuka.State.get created) in
+  let color k = match List.find_opt (fun (k', _, _) -> k' = k) (all ()) with Some (_, c, _) -> c | None -> "gray" in
+  let known k = List.exists (fun (k', _, _) -> k' = k) (all ()) in
+  (* The Create Tag dialog: open, its name, color and error. The dialog's
+     hole reads only [creating], so typing a name keeps the input. *)
+  let creating = Yuka.State.make false in
+  let new_key = Yuka.State.make "" in
+  let new_color = Yuka.State.make "#e6b3b3" in
+  let create_error = Yuka.State.make "" in
+  let text_id = id ^ "-text" and name_id = id ^ "-new-key" in
   (* The chips only: a half-typed tag is not saved. *)
   let full () = String.concat " " (List.map label (Yuka.State.get entries)) in
   let changed () = !Platform.changed id in
@@ -64,7 +79,7 @@ let[@client] make ~(name : string) ~(id : string) ~(value : string)
         List.map (fun v -> `Value (k, v)) found
     | k, _ ->
         let keys =
-          List.filter (fun (k', _, _) -> String.starts_with ~prefix:k k' && not (List.mem k' used)) tags
+          List.filter (fun (k', _, _) -> String.starts_with ~prefix:k k' && not (List.mem k' used)) (all ())
           |> List.sort (fun (_, _, a) (_, _, b) -> compare b a)
           |> List.map (fun (k', _, _) -> `Key k')
         in
@@ -77,8 +92,82 @@ let[@client] make ~(name : string) ~(id : string) ~(value : string)
         Yuka.State.set current "";
         set_entries (Yuka.State.get entries @ [ e ])
     | `Create k ->
-        Yuka.Browser.navigate (Query.with_query create [ ("key", k); ("back", back) ])
+        Yuka.State.set create_error "";
+        Yuka.State.set new_key k;
+        Yuka.State.set creating true;
+        Yuka.Browser.focus name_id
     | `Used _ -> ()
+  in
+  (* AddTagDialog's createTag, then TagSelector's trySubmit: a typed
+     value makes the tag; else the field gets "key:". *)
+  let submit_new () =
+    if Yuka.State.get creating then begin
+        let key = Yuka.State.get new_key in
+        let c = Yuka.State.get new_color in
+        Yuka.Async.on_result
+          (Yuka.Action.call Actions.tag_save { Actions.old = None; key; color = c; back = None })
+          (fun r ->
+            match r with
+            | Ok (Ok (Ok _)) ->
+                Yuka.State.update created (fun l -> l @ [ (String.lowercase_ascii key, c) ]);
+                Yuka.State.set creating false;
+                (match split () with
+                 | _, Some v when v <> "" ->
+                     Yuka.State.set current "";
+                     set_entries (Yuka.State.get entries @ [ (String.lowercase_ascii key, v) ])
+                 | _ -> Yuka.State.set current (String.lowercase_ascii key ^ ":"));
+                Yuka.Browser.focus text_id
+            | Ok (Ok (Error errors)) -> Yuka.State.set create_error (String.concat ", " (List.map snd errors))
+            | Ok (Error _) | Error _ -> Yuka.State.set create_error "Could not create the tag.")
+    end
+  in
+  let close_new () =
+    Yuka.State.set creating false;
+    Yuka.Browser.focus text_id
+  in
+  (* Escape closes the dialog also when the focus left it (a click on a
+     swatch redraws the swatches). *)
+  Yuka.Effect.after (fun () ->
+      Yuka.Browser.on_window "keydown" (fun e ->
+          if Yuka.Event.key e = "Escape" && Yuka.State.peek creating then close_new ()));
+  let dialog () =
+    if not (Yuka.State.get creating) then Yuka.empty
+    else
+        Yuka.element "div"
+          [ Yuka.attr "class" "tag-dialog";
+            Yuka.on "change" Yuka.Event.stop_propagation;
+            Yuka.on "keydown" (fun e ->
+                if Yuka.Event.key e = "Enter" then begin
+                  Yuka.Event.prevent_default e;
+                  submit_new ()
+                end) ]
+          [
+            Yuka.element "div" [ Yuka.attr "class" "overlay-backdrop"; Yuka.on "click" (fun _ -> close_new ()) ] [];
+            Yuka.element "div"
+              [ Yuka.attr "class" "paper dialog"; Yuka.attr "role" "dialog"; Yuka.attr "aria-modal" "true";
+                Yuka.attr "aria-labelledby" (name_id ^ "-title") ]
+              [
+                Yuka.element "h2" [ Yuka.attr "id" (name_id ^ "-title") ] [ Yuka.text "Create Tag" ];
+                Yuka.hole (fun () ->
+                    match Yuka.State.get create_error with
+                    | "" -> Yuka.empty
+                    | m -> Yuka.element "p" [ Yuka.attr "class" "alert"; Yuka.attr "role" "alert" ] [ Yuka.text m ]);
+                Yuka.element "label" [ Yuka.attr "class" "standard-field" ]
+                  [ Yuka.element "span" [] [ Yuka.text "Name" ];
+                    Yuka.element "input"
+                      [ Yuka.attr "id" name_id; Yuka.attr "class" "standard-input"; Yuka.attr "aria-label" "Name";
+                        Yuka.attr "autocomplete" "off"; Yuka.attr "value" (Yuka.State.peek new_key);
+                        Yuka.on "input" (fun e -> Yuka.State.set new_key (Yuka.Event.target_value e)) ]
+                      [] ];
+                Yuka.element "div" [ Yuka.attr "class" "standard-field" ]
+                  [ Yuka.element "span" [] [ Yuka.text "Color" ]; Color_slider.picker new_color ];
+                Yuka.element "div" [ Yuka.attr "class" "dialog-actions" ]
+                  [ Yuka.element "button" [ Yuka.attr "type" "button"; Yuka.attr "class" "button text"; Yuka.on "click" (fun _ -> close_new ()) ]
+                      [ Yuka.text "Cancel" ];
+                    Yuka.element "button" [ Yuka.attr "type" "button"; Yuka.attr "class" "button text"; Yuka.on "click" (fun _ -> submit_new ()) ]
+                      [ Yuka.text "Create Tag" ] ];
+              ];
+          ]
   in
   let item_label = function
     | `Key k -> k
@@ -172,7 +261,7 @@ let[@client] make ~(name : string) ~(id : string) ~(value : string)
                            [ Yuka.text (label e) ])
                        (Yuka.State.get entries)));
               Yuka.element "input"
-                [ Yuka.attr "class" "tag-text"; Yuka.attr "placeholder" "Enter Tags"; Yuka.attr "aria-label" "Tags";
+                [ Yuka.attr "id" text_id; Yuka.attr "class" "tag-text"; Yuka.attr "placeholder" "Enter Tags"; Yuka.attr "aria-label" "Tags";
                   Yuka.attr "autocomplete" "off";
                   Yuka.hole_attr "value" (fun () -> Some (Yuka.State.get current));
                   Yuka.on "input" (fun e -> typed (Yuka.Event.target_value e));
@@ -202,4 +291,5 @@ let[@client] make ~(name : string) ~(id : string) ~(value : string)
                                    choose x) ]
                              [ Yuka.text (item_label x) ])
                          s));
+              Yuka.hole dialog;
             ])

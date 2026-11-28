@@ -470,6 +470,9 @@ body {
 }
 
 .overlay-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); }
+/* The Create Tag dialog of a tag field (Tag_input), as the overlay's. */
+.tag-dialog { position: fixed; inset: 0; z-index: 1300; display: flex; align-items: center; justify-content: center; padding: 32px; }
+.tag-dialog .overlay-backdrop { position: fixed; }
 
 .dialog {
   position: relative;

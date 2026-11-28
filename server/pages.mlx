@@ -380,9 +380,9 @@ let date_field ~(settings : Traggo_core.Model.settings) ~name ~label ~id ~show_d
         <Date_input name id value label show_date locale=(Locale.to_string settings.date_locale) first_day=settings.first_day />
       </Yuka.Client>
 
-let tag_field ?span ~tags ~name ~id ~value ~back () =
+let tag_field ?span ~tags ~name ~id ~value () =
   let tags = List.map (fun (t : Traggo_core.Model.tag) -> (t.key, t.color, t.usages)) tags in
-  <Yuka.Client><Tag_input name id value tags create=(Routes.tag_new ()) back span /></Yuka.Client>
+  <Yuka.Client><Tag_input name id value tags span /></Yuka.Client>
 
 
 (* A button of a form's menu, as the menu item it shows. *)
@@ -409,8 +409,7 @@ let span_card ?back ~settings ~tag_defs ~notes (sp : Traggo_core.Model.time_span
             <button type_=`submit class_="button text save-button">"Save"</button>;
             <div class_="span-row">
               <div class_="span-tags">
-                (tag_field ~span:sp.id ~tags:tag_defs ~name:"tags" ~id:(form ^ "-tags") ~value:tags
-                   ~back:(Option.value back ~default:(Routes.timesheet_list ())) ())
+                (tag_field ~span:sp.id ~tags:tag_defs ~name:"tags" ~id:(form ^ "-tags") ~value:tags ())
               </div>
               <div class_="span-times">
                 (date_field ~settings ~name:"start" ~label:"start" ~id:(form ^ "-start") ~show_date (Timespan.to_local sp.start_user))
@@ -465,8 +464,7 @@ let timesheet_list ~(session : Ui.session) ~(timesheet : Loaders.timesheet) ~pag
         (post_form ~class_:"paper tracker" ~action:"span_save" ~key:"tracker"
         <div class_="tracker-fields">
           <div class_="span-tags">
-            (tag_field ~tags:t.tag_defs ~name:"tags" ~id:"tracker-tags" ~value:(Option.value prefill ~default:"")
-               ~back:(Routes.timesheet_list ()) ())
+            (tag_field ~tags:t.tag_defs ~name:"tags" ~id:"tracker-tags" ~value:(Option.value prefill ~default:"") ())
           </div>
           (if manual then
              <div class_="span-times">
