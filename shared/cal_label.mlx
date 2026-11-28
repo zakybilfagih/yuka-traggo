@@ -25,7 +25,7 @@ let[@client] make ~(id : int) ~(tags : string) ~(href : string) ~(date : string)
         | Clamp n -> [ clamp n ]
         | Date_clamp n -> [ date; <br />; clamp n ]
       in
-      <a class_="cal-event-link" href title data_yuka_prefetch="off" draggable=false
+      <a class_="cal-event-link" href title draggable=false
         style=(Printf.sprintf "background:%s;border-color:%s;color:%s" bg border (Color.contrast_text bg))>
         (Yuka.fragment body)
       </a>)

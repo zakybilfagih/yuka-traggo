@@ -502,10 +502,7 @@ let timesheet_list ~(session : Ui.session) ~(timesheet : Loaders.timesheet) ~pag
 (* timespan/calendar/CalendarPage.tsx: FullCalendar's time grid, drawn on
    the server. 15 minute slots of 21px, as the reference renders them. An
    event links to ?span=, which opens its card over the calendar; the
-   Calendar_drag island adds select, move and resize. Its saves are plain
-   posts, which do not empty Yuka's prefetch cache, so the links of the
-   calendar are not prefetched: a press on an event would keep the page
-   from before its move. *)
+   Calendar_drag island adds select, move and resize. *)
 
 let slot_px = 21.
 let px secs = Printf.sprintf "%.2fpx" (secs /. 900. *. slot_px)
@@ -557,7 +554,7 @@ let timesheet_calendar ~(session : Ui.session) ~(calendar : Loaders.calendar) ~v
       let first = List.hd c.days in
       let fc_button ?(active = false) ?(disabled = false) ~label href content =
         <a class_=("cal-button" ^ (if active then " active" else "") ^ if disabled then " disabled" else "")
-          href aria_label=label data_yuka_prefetch="off" ?aria_current=(if active then Some `page else None)>
+          href aria_label=label ?aria_current=(if active then Some `page else None)>
           content
         </a>
       in
@@ -640,7 +637,7 @@ let timesheet_calendar ~(session : Ui.session) ~(calendar : Loaders.calendar) ~v
          | Some sp ->
              Yuka.fragment
                [
-                 <a class_="cal-backdrop" href=back aria_label="Close" data_yuka_prefetch="off"></a>;
+                 <a class_="cal-backdrop" href=back aria_label="Close"></a>;
                  <div class_="cal-popup" data_for=(string_of_int sp.id)>(span_card ~back:(cal_url ~span:sp.id ~view c.date) ~settings:session.settings ~tag_defs:c.tag_defs ~notes:None sp)</div>;
                ])
         <Yuka.Client><Calendar_drag url=back /></Yuka.Client>

@@ -108,12 +108,12 @@ let calendar_popup : unit -> unit =
 (* The drag of the calendar (Calendar_drag): FullCalendar's select (at
    least 20px, as its selectMinDistance) posts a new span, a drag of an
    event that has ended moves it by slots of 15 minutes and days, a drag of
-   its bottom edge resizes it. Each posts with back and goes where the
-   server answers. A click that did not drag follows the event's link. The
+   its bottom edge resizes it. Each saves through Calendar_drag, which
+   goes where the server answers. A click that did not drag follows the event's link. The
    scroll of the grid is kept between pages, from 6:30 at first. *)
-let calendar : string -> (string -> unit) -> unit -> unit =
+let calendar : (int -> string -> string -> unit) -> unit -> unit =
   [%mel.raw
-    {|function (url, go) {
+    {|function (save) {
   var scroll = document.getElementById("cal-scroll");
   if (!scroll) return function () {};
   var SLOT = 21, STEP = 900, KEY = "traggo-calendar-scroll";
@@ -128,13 +128,6 @@ let calendar : string -> (string -> unit) -> unit -> unit =
   };
   var slotAt = function (col, y) { return Math.max(0, Math.min(95, Math.floor((y - col.getBoundingClientRect().top) / SLOT))) };
   var local = function (t) { return new Date(t * 1000).toISOString().slice(0, 16) };
-  var post = function (action, fields) {
-    var body = new URLSearchParams(fields);
-    body.set("back", url);
-    fetch(action, { method: "POST", body: body, headers: { "yuka-autosave": "1" }, credentials: "same-origin" })
-      .then(function (r) { return r.ok ? r.text() : Promise.reject(r.status) })
-      .then(go, function () { location.reload() });
-  };
   var drag = null;
   var down = function (e) {
     if (e.button !== 0 || drag) return;
@@ -184,8 +177,7 @@ let calendar : string -> (string -> unit) -> unit -> unit =
     setTimeout(function () { scroll.removeEventListener("click", swallow, true) }, 0);
     var r = range(d, e);
     if (d.mirror) d.mirror.remove();
-    if (d.kind === "select") post("/ui/timespans", { tags: "", start: local(r.start), end: local(r.end) });
-    else post("/ui/timespans/" + d.ev.dataset.id, { start: local(r.start), end: local(r.end) });
+    save(d.kind === "select" ? 0 : +d.ev.dataset.id, local(r.start), local(r.end));
   };
   var cancel = function () {
     if (!drag) return;

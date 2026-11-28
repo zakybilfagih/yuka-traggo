@@ -34,27 +34,7 @@ let logout req =
          let headers = match Yuka.Server.Cookie.drop Ui.cookie_name with Ok h -> [ h ] | Error _ -> [] in
          Lwt.return (redirect ~headers "/user/login")))
 
-(* The drags of the calendar (client/main.ml): a selection posts a new
-   span, a move or a resize the span's start and end. They post in the
-   background with the header yuka-autosave, as the time span form, and
-   follow the page the answer names. *)
-let answered req back p =
-  Yuka.Async.bind p (function
-    | Ok (a : App_shared.Actions.answer) -> Ui.go req a.go
-    | Error errors -> Ui.go req (Ui.with_alert back (String.concat ", " (List.map snd errors))))
-
-let span_fields fields ~id : App_shared.Actions.span_save =
-  let opt k = List.assoc_opt k fields in
-  let all k = Option.to_list (opt k) in
-  { id; tags = all "tags"; note = all "note"; start = opt "start"; end_ = opt "end"; op = None; back = opt "back" }
-
 let back_of fields = Forms.back_or Forms.list_page (List.assoc_opt "back" fields)
-
-let span_create req =
-  Yuka.Async.bind (Ui.form req) (fun fields -> answered req (back_of fields) (Forms.span_save req (span_fields fields ~id:None)))
-
-let span_update req ~id =
-  Yuka.Async.bind (Ui.form req) (fun fields -> answered req (back_of fields) (Forms.span_save req (span_fields fields ~id:(Some id))))
 
 let alert_back req back m = Ui.go req (Ui.with_alert back m)
 let result_to req back = function Ok _ -> Ui.go req back | Error m -> alert_back req back m

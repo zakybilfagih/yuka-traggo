@@ -11,11 +11,11 @@ let every : (int -> (unit -> unit) -> unit -> unit) ref = ref (fun _ _ () -> ())
     after the current update, so an autosave form sees a new hidden value. *)
 let changed : (string -> unit) ref = ref (fun _ -> ())
 
-(** [calendar back go] makes the calendar of the page draggable (create,
-    move, resize), and restores its scroll; [back] is the URL of the page,
-    [go] navigates to the page that a save answers. Gives the function that
-    stops it. *)
-let calendar : (string -> (string -> unit) -> unit -> unit) ref = ref (fun _ _ () -> ())
+(** [calendar save] makes the calendar of the page draggable (create,
+    move, resize), and restores its scroll; [save id start end_] saves a
+    drag: span [id] gets the local datetimes [start] and [end_], or a new
+    span when [id] is 0. Gives the function that stops it. *)
+let calendar : ((int -> string -> string -> unit) -> unit -> unit) ref = ref (fun _ () -> ())
 
 (** The position of a pointer event in the clock of a date picker (the
     element of class picker-clock around its target), in CSS pixels from

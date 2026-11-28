@@ -15,8 +15,6 @@ let routes =
       Router.route Login ~path:"/user/login" ~page:login ~loader:Loaders.signed_out ~search:{ failed = optional bool };
       Router.post Login_post ~path:"/ui/login" ~handler:Handlers.login;
       Router.post Logout ~path:"/ui/logout" ~handler:Handlers.logout;
-      Router.post Span_create ~path:"/ui/timespans" ~handler:Handlers.span_create;
-      Router.post Span_update ~path:"/ui/timespans/:id<int>" ~handler:Handlers.span_update;
       Router.post Entry_pos ~path:"/ui/entries/:id<int>/pos" ~handler:Handlers.entry_pos;
       Router.redirect ~path:"/" ~to_:(Temporary "/timesheet/list");
       Router.group ~path:"/" ~loader:Loaders.session ~layout:shell ~search:{ alert = optional string }

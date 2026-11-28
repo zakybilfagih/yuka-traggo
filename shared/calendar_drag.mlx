@@ -3,9 +3,26 @@
    The grid is the page's (server HTML); this island adds the pointer
    handlers (client/main.ml) and restores the scroll, which starts at 6:30
    as Traggo's scrollTime. Without JavaScript the calendar is read-only and
-   its events link to their card. *)
+   its events link to their card.
+
+   A drag saves through the span_save action, as the span's card, so the
+   success empties Yuka's prefetch cache: a popup prefetched before the drag
+   (a press on an event prefetches its link) is not shown after it. A move
+   or resize sends no tags or note, which keeps them; a selection makes a
+   span without tags. *)
 
 let[@client] make ~(url : string) () =
-  Yuka.Effect.after ~cleanup:(fun stop -> stop ()) (fun () ->
-      !Platform.calendar url (fun to_ -> Yuka.Browser.navigate ~replace:true ~keep_scroll:true to_));
+  let go to_ = Yuka.Browser.navigate ~replace:true ~keep_scroll:true to_ in
+  let save id start end_ =
+    let id = if id = 0 then None else Some id in
+    Yuka.Async.on_result
+      (Yuka.Action.call Actions.span_save
+         { Actions.id; tags = (if id = None then [ "" ] else []); note = []; start = Some start; end_ = Some end_; op = None;
+           back = Some url })
+      (function
+        | Ok (Ok (Ok (a : Actions.answer))) -> go a.go
+        | Ok (Ok (Error errors)) -> go (Query.with_query url [ ("alert", String.concat ", " (List.map snd errors)) ])
+        | Ok (Error _) | Error _ -> Yuka.Browser.refresh ())
+  in
+  Yuka.Effect.after ~cleanup:(fun stop -> stop ()) (fun () -> !Platform.calendar save);
   Yuka.empty
