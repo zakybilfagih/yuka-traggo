@@ -376,13 +376,27 @@ let date_field ~(settings : Traggo_core.Model.settings) ~name ~label ~id ~show_d
   match settings.input_style with
   | Native -> local_input ~name ~label value
   | Fancy ->
-      <Yuka.Client>
-        <Date_input name id value label show_date locale=(Locale.to_string settings.date_locale) first_day=settings.first_day />
-      </Yuka.Client>
+      (* The <noscript> input comes first, so without JavaScript its value
+         is the one the form reads. *)
+      Yuka.fragment
+        [
+          Yuka.element "noscript" [] [ local_input ~name ~label value ];
+          <Yuka.Client>
+            <Date_input name id value label show_date locale=(Locale.to_string settings.date_locale) first_day=settings.first_day />
+          </Yuka.Client>;
+        ]
 
 let tag_field ?span ~tags ~name ~id ~value () =
   let tags = List.map (fun (t : Traggo_core.Model.tag) -> (t.key, t.color, t.usages)) tags in
-  <Yuka.Client><Tag_input name id value tags span /></Yuka.Client>
+  Yuka.fragment
+    [
+      Yuka.element "noscript" []
+        [ Yuka.element "input"
+            [ Yuka.attr "name" name; Yuka.attr "value" value; Yuka.attr "class" "tag-text"; Yuka.attr "placeholder" "Enter Tags";
+              Yuka.attr "aria-label" "Tags"; Yuka.attr "autocomplete" "off" ]
+            [] ];
+      <Yuka.Client><Tag_input name id value tags span /></Yuka.Client>;
+    ]
 
 
 (* A button of a form's menu, as the menu item it shows. *)

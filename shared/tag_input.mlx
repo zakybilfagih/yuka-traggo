@@ -3,8 +3,9 @@
    values used with a key (the suggest_values query), and an offer to
    create an unknown key. The value posts as [name], "key:value key:value".
 
-   The server render, and so the page without JavaScript, is a plain text
-   field with that string; once the island runs it shows the chips.
+   The server renders the chips too, so the page shows them before the
+   island runs; without JavaScript the page's <noscript> text field
+   (Pages.tag_field) posts the string, and CSS hides the chips.
    [tags]: (key, color, usages) of the user's tag definitions. [id]: of the
    posted field, which gets a change event on each change, for autosave.
    [span]:
@@ -13,8 +14,6 @@
    dialog here, as TagSelector's AddTagDialog: the page stays, and the new
    tag goes in the field. Its fields have no name and their change events
    stop in it, so the span's form neither posts nor autosaves them. *)
-
-type mode = Plain | Chips
 
 (* The tags created on this page (key, color), for every tag field of it:
    the page's [tags] do not have them. Only the browser writes it. *)
@@ -30,13 +29,12 @@ let label (k, v) = k ^ ":" ^ v
 
 let[@client] make ~(name : string) ~(id : string) ~(value : string)
     ~(tags : (string * string * int) list) ~(span : int option) () =
-  let mode = Yuka.State.make Plain in
   let entries = Yuka.State.make (parse value) in
   let current = Yuka.State.make "" in
   let highlighted = Yuka.State.make 0 in
   let error = Yuka.State.make "" in
   let opened = Yuka.State.make false in
-  Yuka.Effect.after ~cleanup:(fun () -> Option.iter Cal_tags.clear span) (fun () -> Yuka.State.set mode Chips);
+  Yuka.Effect.after ~cleanup:(fun () -> Option.iter Cal_tags.clear span) (fun () -> ());
   let all () = tags @ List.map (fun (k, c) -> (k, c, 0)) (Yuka.State.get created) in
   let color k = match List.find_opt (fun (k', _, _) -> k' = k) (all ()) with Some (_, c, _) -> c | None -> "gray" in
   let known k = List.exists (fun (k', _, _) -> k' = k) (all ()) in
@@ -237,14 +235,6 @@ let[@client] make ~(name : string) ~(id : string) ~(value : string)
     | _ -> ()
   in
   Yuka.hole (fun () ->
-      match Yuka.State.get mode with
-      | Plain ->
-          Yuka.element "input"
-            (
-               [ Yuka.attr "id" id; Yuka.attr "name" name; Yuka.attr "value" value; Yuka.attr "class" "tag-text";
-                 Yuka.attr "placeholder" "Enter Tags"; Yuka.attr "aria-label" "Tags"; Yuka.attr "autocomplete" "off" ])
-            []
-      | Chips ->
           Yuka.element "div" [ Yuka.attr "class" "tag-input" ]
             [
               Yuka.element "input"

@@ -6,13 +6,12 @@
    value, dragged to choose (hours, then minutes by one). Each choice saves
    when the pointer goes up, as its inline variant does.
 
-   The server render, and so the page without JavaScript, is the native
-   datetime-local input of the Native style. Once the island runs, the
-   value posts as [name] from a hidden input in the same format
+   The server renders the Fancy field too, so the page shows it before the
+   island runs; without JavaScript the page's <noscript> datetime-local
+   input (Pages.date_field) posts, and CSS hides this field. The value posts as [name] from a hidden input in the same format
    ("2026-11-27T09:00"), which gets a change event (id [id]) for autosave.
    [locale]: a Locale name; [first_day]: of the week, 0 for Sunday. *)
 
-type mode = Native | Fancy
 type tab = Date | Hours | Minutes
 
 let local_format = "YYYY-MM-DDTHH:mm"
@@ -25,7 +24,6 @@ let[@client] make ~(name : string) ~(id : string) ~(value : string) ~(label : st
   let locale = Locale.of_string locale in
   let fmt = Locale.input_format locale ~show_date in
   let twelve = Locale.twelve_hour locale in
-  let mode = Yuka.State.make Native in
   let t0 = Option.value (of_local value) ~default:0. in
   let time = Yuka.State.make t0 in
   let text = Yuka.State.make (Locale.format locale fmt t0) in
@@ -34,7 +32,6 @@ let[@client] make ~(name : string) ~(id : string) ~(value : string) ~(label : st
   (* The month the grid shows, as its first day. *)
   let month = Yuka.State.make t0 in
   Yuka.Effect.after (fun () ->
-      Yuka.State.set mode Fancy;
       Yuka.Browser.on_window "keydown" (fun event -> if Yuka.Event.key event = "Escape" then Yuka.State.set opened false));
   (* [show] while a drag of the clock goes on; [set] saves. *)
   let saved = ref t0 in
@@ -229,17 +226,6 @@ let[@client] make ~(name : string) ~(id : string) ~(value : string) ~(label : st
       ]
   in
   Yuka.hole (fun () ->
-      match Yuka.State.get mode with
-      | Native ->
-          Yuka.element "label" [ Yuka.attr "class" "time-field" ]
-            [
-              Yuka.element "span" [] [ Yuka.text label ];
-              Yuka.element "input"
-                (
-                   [ Yuka.attr "type" "datetime-local"; Yuka.attr "name" name; Yuka.attr "value" value; Yuka.attr "aria-label" label ])
-                [];
-            ]
-      | Fancy ->
           Yuka.element "div" [ Yuka.attr "class" "fancy-date" ]
             [
               Yuka.element "button"

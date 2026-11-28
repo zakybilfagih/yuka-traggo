@@ -574,7 +574,13 @@ body {
    with the note, with no resize handle (client/main.ml sizes it where the
    browser lacks field-sizing). */
 .note-field textarea { resize: none; overflow: hidden; field-sizing: content; min-height: 1lh; }
+/* What shows with JavaScript and without it, decided before the first
+   paint: (scripting) is known at once, the class js comes with the
+   bundle. Without JavaScript the <noscript> fields replace the chips and
+   the Fancy field (Pages.tag_field, Pages.date_field). */
 .js .save-button { display: none; }
+@media (scripting: enabled) { .save-button, .settings-paper .dialog-actions { display: none !important; } }
+@media (scripting: none) { .tag-input, .fancy-date { display: none !important; } }
 .more-menu { position: relative; }
 .more-menu summary { list-style: none; cursor: pointer; }
 .more-menu summary::-webkit-details-marker { display: none; }
