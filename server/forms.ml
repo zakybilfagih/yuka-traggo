@@ -144,7 +144,10 @@ let dashboard_save req ({ id; name } : A.dashboard_save) =
 (* The tracker: a timer from now, or (Manual) a span from start to end. A
    time span card: a save on each change (tags and note not sent stay; an
    end before the start moves the end to 15 minutes after it, as the web
-   UI), or the button pressed. On the list a save stays: the card shows it. *)
+   UI), or the button pressed. On the list a save stays: the card shows it.
+   So does a save of the card on the calendar that keeps the times, so the
+   tag field keeps its focus and text; its event shows the new tags when
+   the card closes. *)
 let span_save req ({ id; tags; note; start; end_; op; back } : A.span_save) =
   signed req (fun s ->
       let user_id = s.user.id in
@@ -192,7 +195,9 @@ let span_save req ({ id; tags; note; start; end_; op; back } : A.span_save) =
                       in
                       let note = Option.value note ~default:sp.note in
                       let* r = Db.update_span ~user_id ~id ~start ~end_ ~offset ~tags ~note in
-                      match r with Ok _ -> go ~stay:(back = list_page) back | Error m -> fail m))))
+                      let on_calendar = String.starts_with ~prefix:"/timesheet/calendar" back in
+                      let stay = back = list_page || (on_calendar && start = sp.start_utc && end_ = sp.end_utc) in
+                      match r with Ok _ -> go ~stay back | Error m -> fail m))))
 
 (* setting/usersettings.go's SetUserSettings, with the message of the
    SettingsPage's snackbar for the setting that changed. *)
