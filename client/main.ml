@@ -187,7 +187,7 @@ let dashboard_drag : (string -> unit) -> unit =
   });
 }|}]
 
-let go url = Yuka.Browser.navigate ~replace:true ~keep_scroll:true url
+let go url = Yuka.Browser.navigate ~replace:true ~keep_scroll:true ~transition:false url
 
 let () =
   setup ();

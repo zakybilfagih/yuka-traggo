@@ -3,5 +3,5 @@
 
 let[@client] make ~(href : string) () =
   Yuka.Effect.after ~cleanup:(fun stop -> stop ()) (fun () ->
-      Yuka.Browser.on_visible "more-spans" (fun () -> Yuka.Browser.navigate ~replace:true ~keep_scroll:true href));
+      Yuka.Browser.on_visible "more-spans" (fun () -> Yuka.Browser.navigate ~replace:true ~keep_scroll:true ~transition:false href));
   <a id="more-spans" class_="more-spans" href>".. load more time spans .."</a>

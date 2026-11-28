@@ -6,7 +6,8 @@
    to the answer's page, unless the answer says to stay. The form element
    itself takes no box (display: contents), so the div of [class_] lays out
    as the form did. [key]: a different one for each form of one action on a
-   page. *)
+   page. An answer that stays on the page (such as Start, Stop, Continue
+   and Delete on the timesheet list) shows with no view transition. *)
 
 let alert form =
   Yuka.hole (fun () ->
@@ -17,7 +18,7 @@ let alert form =
 let on_ok (a : Actions.answer) =
   if not a.stay then
     let same = a.go = !Platform.pathname () || (match String.index_opt a.go '?' with Some i -> String.sub a.go 0 i | None -> a.go) = !Platform.pathname () in
-    Yuka.Browser.navigate ~replace:same ~keep_scroll:same a.go
+    Yuka.Browser.navigate ~replace:same ~keep_scroll:same ?transition:(if same then Some false else None) a.go
 
 let[@client] make ~(action : string) ~(key : string) ~(class_ : string) ~children () =
   let body form = <div class_>(alert form) children</div> in

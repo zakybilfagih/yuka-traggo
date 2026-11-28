@@ -426,9 +426,9 @@ let span_card ?back ~settings ~tag_defs ~notes (sp : Traggo_core.Model.time_span
                   (Yuka.fragment
                      [
                        (if sp.end_utc <> None then op_button ~op:"continue" "Continue" else Yuka.empty);
-                       <a class_="menu-item" href=(Routes.timesheet_list ~prefill:tags ())>"Copy tags"</a>;
+                       <a class_="menu-item" href=(Routes.timesheet_list ~prefill:tags ()) data_yuka_transition="off">"Copy tags"</a>;
                        (if show_notes then Yuka.empty
-                        else <a class_="menu-item" href=(Routes.timesheet_list ~notes:sp.id ())>"Show Notes"</a>);
+                        else <a class_="menu-item" href=(Routes.timesheet_list ~notes:sp.id ()) data_yuka_transition="off">"Show Notes"</a>);
                        op_button ~op:"delete" "Delete";
                      ])
                 </More_menu>
@@ -483,8 +483,8 @@ let timesheet_list ~(session : Ui.session) ~(timesheet : Loaders.timesheet) ~pag
             <More_menu>
               (Yuka.fragment
                  [
-                   <a class_=(if manual then "menu-item" else "menu-item selected") href=(Routes.timesheet_list ())>"Tracker"</a>;
-                   <a class_=(if manual then "menu-item selected" else "menu-item") href=(Routes.timesheet_list ~manual:true ())>"Manual"</a>;
+                   <a class_=(if manual then "menu-item" else "menu-item selected") href=(Routes.timesheet_list ()) data_yuka_transition="off">"Tracker"</a>;
+                   <a class_=(if manual then "menu-item selected" else "menu-item") href=(Routes.timesheet_list ~manual:true ()) data_yuka_transition="off">"Manual"</a>;
                  ])
             </More_menu>
           </Yuka.Client>
