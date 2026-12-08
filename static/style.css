@@ -557,6 +557,7 @@ body {
 
 /* The list: timespan/DailyPage.tsx, Tracker.tsx and TimeSpan.tsx */
 .daily { max-width: 1000px; margin: 1px auto; }
+.day { display: contents; }
 .tracker, .span-card { display: flex; flex-direction: column; padding: 10px; margin: 10px 0; }
 .tracker { flex-direction: row; align-items: center; margin-top: 0; }
 .span-row { position: relative; display: flex; align-items: center; width: 100%; }

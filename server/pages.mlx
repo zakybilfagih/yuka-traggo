@@ -464,7 +464,7 @@ let timesheet_list ~(session : Ui.session) ~(timesheet : Loaders.timesheet) ~pag
            server answers (Pending_cards). *)
         (let pending ~kind ~heading =
            <Yuka.Client>
-             <Pending_cards kind heading timers=(List.map (fun (sp : Model.time_span) -> sp.id) t.timers)
+             <Pending_cards kind heading timers=(List.map (fun (sp : Model.time_span) -> (sp.id, sp.start_utc)) t.timers)
                tags=(List.map (fun (d : Model.tag) -> (d.key, d.color, d.usages)) t.tag_defs)
                locale=(Locale.to_string settings.date_locale) fancy=(settings.input_style = Fancy) first_day=settings.first_day
                offset=t.offset />
@@ -485,9 +485,14 @@ let timesheet_list ~(session : Ui.session) ~(timesheet : Loaders.timesheet) ~pag
              Yuka.fragment
                (List.concat_map
                   (fun (h, l) ->
-                    <h2 class_="day-heading">(Yuka.text h)</h2>
-                    :: (if h = today_heading then [ pending ~kind:"today" ~heading:"" ] else [])
-                    @ List.map (span_card ~settings ~tag_defs:t.tag_defs ~notes) l)
+                    [
+                      <section class_="day">
+                        (Yuka.fragment
+                           (<h2 class_="day-heading">(Yuka.text h)</h2>
+                           :: (if h = today_heading then [ pending ~kind:"today" ~heading:"" ] else [])
+                           @ List.map (span_card ~settings ~tag_defs:t.tag_defs ~notes) l))
+                      </section>;
+                    ])
                   days);
            ])
         (if List.length t.spans >= pages * Loaders.page_size then

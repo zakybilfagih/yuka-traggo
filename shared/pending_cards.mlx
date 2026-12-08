@@ -3,9 +3,11 @@
    Continue add, and a style that hides the cards that Stop and Delete
    remove; with [kind] "today", the spans that Stop ends, on top of today's.
    [heading]: shown above the cards when the page has none for them.
-   [timers]: the ids of the page's running timers, whose heading the style
-   hides when none is left. [tags]: (key, color, usages) of the user's
-   tags. [locale], [fancy] and [first_day]: the user's date settings.
+   [timers]: the ids and UTC starts of the page's running timers: the style
+   hides their heading when none is left, and a stopped timer's card starts
+   at its start to the second (its form's start has minutes only). The style
+   also hides a day of the page (.day) whose cards are all gone. [tags]:
+   (key, color, usages) of the user's tags. [locale], [fancy] and [first_day]: the user's date settings.
    [offset]: of the user's time zone, in seconds. The cards are Span_card's,
    inert: the page that the save brings replaces them. *)
 
@@ -28,7 +30,7 @@ let card ~tags ~locale ~fancy ~first_day ~offset ~id ~start_utc ~end_utc ~note t
   Span_card.view islands ~pending:true ~notes:None
     { id; start = wall start_utc; end_ = Option.map wall end_utc; start_utc; end_utc; tags = tag_text; note }
 
-let[@client] make ~(kind : string) ~(heading : string) ~(timers : int list) ~(tags : (string * string * int) list)
+let[@client] make ~(kind : string) ~(heading : string) ~(timers : (int * float) list) ~(tags : (string * string * int) list)
     ~(locale : string) ~(fancy : bool) ~(first_day : int) ~(offset : int) () =
   let locale = Locale.of_string locale in
   let pending = Yuka.Action.pending Actions.span_save in
@@ -39,9 +41,15 @@ let[@client] make ~(kind : string) ~(heading : string) ~(timers : int list) ~(ta
       List.filter_map (function Pending.Deleted id | Stopped { id; _ } -> Some id | Started _ -> None) (waiting ())
     in
     let started = List.exists (function Pending.Started _ -> true | _ -> false) (waiting ()) in
+    let span id = Printf.sprintf "[data-span=\"%d\"]" id in
     String.concat ""
-      (List.map (fun id -> Printf.sprintf ".span-card[data-span=\"%d\"]{display:none}" id) gone
-      @ if timers <> [] && (not started) && List.for_all (fun id -> List.mem id gone) timers then [ "#active-timers{display:none}" ] else [])
+      (List.map (fun id -> ".span-card" ^ span id ^ "{display:none}") gone
+      @ (match gone with
+        | [] -> []
+        | _ -> [ ".day:not(:has(.span-card" ^ String.concat "" (List.map (fun id -> ":not(" ^ span id ^ ")") gone) ^ ")){display:none}" ])
+      @
+      if timers <> [] && (not started) && List.for_all (fun (id, _) -> List.mem id gone) timers then [ "#active-timers{display:none}" ]
+      else [])
   in
   let cards () =
     List.rev
@@ -51,8 +59,12 @@ let[@client] make ~(kind : string) ~(heading : string) ~(timers : int list) ~(ta
            let id = -n - 1 in
            match (kind, change) with
            | "timers", Pending.Started { tags; note; at } -> Some (card ~id ~start_utc:at ~end_utc:None ~note tags)
-           | "today", Stopped { tags; note; start; at; _ } ->
-               let start_utc = Option.value (Date_input.of_local start) ~default:(at +. Float.of_int offset) -. Float.of_int offset in
+           | "today", Stopped { id = timer; tags; note; start; at } ->
+               let start_utc =
+                 match List.assoc_opt timer timers with
+                 | Some s -> s
+                 | None -> Option.value (Date_input.of_local start) ~default:(at +. Float.of_int offset) -. Float.of_int offset
+               in
                Some (card ~id ~start_utc ~end_utc:(Some at) ~note tags)
            | _ -> None)
          (List.mapi (fun n e -> (n, e)) (waiting ())))
