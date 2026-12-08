@@ -21,8 +21,18 @@ let of_save (i : Actions.span_save) ~now =
   | None, None when i.start = None -> Some (Started { tags; note = ""; at = now })
   | _ -> None
 
+(* The time each submit in flight was first listed, by its input: [changes]
+   runs again when a submit's answer comes, with the same input, and a Stop
+   ends at the click, not at the answer. *)
+let clicks : (Actions.span_save * float) list ref = ref []
+
 (** The changes of the span_save submits in flight, oldest first. [at] is
-    now: the click was at most a round trip ago. *)
+    the time of the click. *)
 let changes pending =
   let now = !Platform.now () in
-  List.filter_map (fun (p : Actions.span_save Yuka.Action.pending) -> of_save p.input ~now) pending
+  clicks :=
+    List.map
+      (fun (p : Actions.span_save Yuka.Action.pending) ->
+        (p.input, match List.assq_opt p.input !clicks with Some at -> at | None -> now))
+      pending;
+  List.filter_map (fun (input, now) -> of_save input ~now) !clicks
