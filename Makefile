@@ -1,10 +1,9 @@
 PORT ?= 3030
-# The app needs davesnx/yuka main with the open PRs #79 (Browser.navigate
-# ~transition, data-yuka-transition) and #90 (Yuka.Remote fixes, with #87
-# and #89), merged into the local branch yuka-traggo-combined of
-# ~/Documents/yuka. A file:// pin works on this machine only; once the PRs
-# are merged, go back to git+https://github.com/davesnx/yuka.git\#main.
-YUKA ?= git+file://$(HOME)/Documents/yuka\#yuka-traggo-combined
+# The app uses davesnx/yuka main with <Yuka.Client persist>, which is not
+# merged yet: the local branch persist-islands-main of ~/Documents/yuka. A
+# file:// pin works on this machine only; once persist is merged, go back to
+# git+https://github.com/davesnx/yuka.git\#main.
+YUKA ?= git+file://$(HOME)/Documents/yuka\#persist-islands-main
 OCAML_VERSION ?= 5.5.2
 
 OPAM = opam exec --switch=$(CURDIR) --
