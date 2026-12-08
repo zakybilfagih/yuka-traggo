@@ -37,8 +37,8 @@ let shell ~(session : Ui.session) ~children () =
 
 (* Forms (the Post_form island, App_shared.Actions): [children] are the
    fields, inside the form. *)
-let post_form ?(class_ = "") ~action ~key children =
-  <Yuka.Client><Post_form action key class_>children</Post_form></Yuka.Client>
+let post_form ?(class_ = "") ?persist ~action ~key children =
+  <Yuka.Client ?persist><Post_form action key class_>children</Post_form></Yuka.Client>
 
 let hidden name value = <input type_=`hidden name value />
 let back_input = function Some b -> hidden "back" b | None -> Yuka.empty
@@ -383,9 +383,21 @@ let tag_field ?span ~tags ~name ~id ~value () =
 (* A time span's card (Span_card), with its islands placed in
    <Yuka.Client>. [back]: the calendar's URL, for its popup. *)
 let span_card ?back ~settings ~tag_defs ~notes (sp : Traggo_core.Model.time_span) =
+  (* On the list, a page that another card's save brings keeps this card
+     running, so a click or an edit in it goes on. A kept card keeps what
+     the server printed in it, so the key changes with what the card cannot
+     update itself: its start and end, as a Stop or a saved time. *)
+  let persist =
+    match back with
+    | Some _ -> None
+    | None ->
+        Some
+          (Printf.sprintf "span-%d-%.0f-%s" sp.id sp.start_utc
+             (match sp.end_utc with Some e -> Printf.sprintf "%.0f" e | None -> "running"))
+  in
   let islands : _ Span_card.islands =
     {
-      form = (fun ~key children -> post_form ~class_:"span-form autosave" ~action:"span_save" ~key children);
+      form = (fun ~key children -> post_form ~class_:"span-form autosave" ?persist ~action:"span_save" ~key children);
       tag_field = (fun ~span ~id ~value -> tag_field ~span ~tags:tag_defs ~name:"tags" ~id ~value ());
       date_field = (fun ~name ~label ~id ~show_date value -> date_field ~settings ~name ~label ~id ~show_date value);
       elapsed = (fun since -> <Yuka.Client><Elapsed since /></Yuka.Client>);
