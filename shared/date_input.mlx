@@ -3,8 +3,10 @@
    locale's format (the time, after the date when [show_date]), and a
    button that opens a picker: a header, a month grid, and a clock of hours
    then minutes, Material UI pickers' Clock: a hand from the center to the
-   value, dragged to choose (hours, then minutes by one). Each choice saves
-   when the pointer goes up, as its inline variant does.
+   value, dragged to choose (hours, then minutes by one). The choices save
+   when the picker closes, after the minutes or on a click outside or
+   Escape: a save brings a page that replaces the card, and the picker with
+   it, so a save at each choice closed it after the day.
 
    The server renders the Fancy field too, so the page shows it before the
    island runs; without JavaScript the page's <noscript> datetime-local
@@ -39,13 +41,18 @@ let[@client] make ~(name : string) ~(id : string) ~(value : string) ~(label : st
     Yuka.State.set time t;
     Yuka.State.set text (Locale.format locale fmt t)
   in
-  let set t =
-    show t;
+  let save () =
+    let t = Yuka.State.peek time in
     if t <> !saved then begin
       saved := t;
       !Platform.changed id
     end
   in
+  let set t =
+    show t;
+    if not (Yuka.State.peek opened) then save ()
+  in
+  Yuka.Effect.after (fun () -> if not (Yuka.State.get opened) then save ());
   let commit () =
     match Locale.parse fmt ~default:(Yuka.State.get time) (Yuka.State.get text) with
     | Some t -> set t
@@ -150,7 +157,7 @@ let[@client] make ~(name : string) ~(id : string) ~(value : string) ~(label : st
     in
     if finish then begin
       set t;
-      if kind = Hours then Yuka.State.set tab Minutes
+      if kind = Hours then Yuka.State.set tab Minutes else Yuka.State.set opened false
     end
     else show t
   in
