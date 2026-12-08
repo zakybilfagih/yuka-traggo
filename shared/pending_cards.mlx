@@ -31,16 +31,14 @@ let card ~tags ~locale ~fancy ~first_day ~offset ~id ~start_utc ~end_utc ~note t
 let[@client] make ~(kind : string) ~(heading : string) ~(timers : int list) ~(tags : (string * string * int) list)
     ~(locale : string) ~(fancy : bool) ~(first_day : int) ~(offset : int) () =
   let locale = Locale.of_string locale in
-  (* The changes that had succeeded when this page came: it shows them. *)
-  let shown = List.filter (fun (e : Pending.entry) -> e.ok) (Yuka.State.peek Pending.entries) in
-  Yuka.Effect.after Pending.settle;
-  let waiting () = List.filter (fun e -> not (List.memq e shown)) (Yuka.State.get Pending.entries) in
+  let pending = Yuka.Action.pending Actions.span_save in
+  let waiting () = Pending.changes (Yuka.State.get pending) in
   let card = card ~tags ~locale ~fancy ~first_day ~offset in
   let style () =
     let gone =
-      List.filter_map (fun (e : Pending.entry) -> match e.change with Deleted id | Stopped { id; _ } -> Some id | Started _ -> None) (waiting ())
+      List.filter_map (function Pending.Deleted id | Stopped { id; _ } -> Some id | Started _ -> None) (waiting ())
     in
-    let started = List.exists (fun (e : Pending.entry) -> match e.change with Started _ -> true | _ -> false) (waiting ()) in
+    let started = List.exists (function Pending.Started _ -> true | _ -> false) (waiting ()) in
     String.concat ""
       (List.map (fun id -> Printf.sprintf ".span-card[data-span=\"%d\"]{display:none}" id) gone
       @ if timers <> [] && (not started) && List.for_all (fun id -> List.mem id gone) timers then [ "#active-timers{display:none}" ] else [])
@@ -48,11 +46,11 @@ let[@client] make ~(kind : string) ~(heading : string) ~(timers : int list) ~(ta
   let cards () =
     List.rev
       (List.filter_map
-         (fun (n, (e : Pending.entry)) ->
+         (fun (n, change) ->
            (* Negative ids, so the ids in a card differ from the page's. *)
            let id = -n - 1 in
-           match (kind, e.change) with
-           | "timers", Started { tags; note; at } -> Some (card ~id ~start_utc:at ~end_utc:None ~note tags)
+           match (kind, change) with
+           | "timers", Pending.Started { tags; note; at } -> Some (card ~id ~start_utc:at ~end_utc:None ~note tags)
            | "today", Stopped { tags; note; start; at; _ } ->
                let start_utc = Option.value (Date_input.of_local start) ~default:(at +. Float.of_int offset) -. Float.of_int offset in
                Some (card ~id ~start_utc ~end_utc:(Some at) ~note tags)

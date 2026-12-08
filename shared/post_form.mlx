@@ -29,7 +29,7 @@ let[@client] make ~(action : string) ~(key : string) ~(class_ : string) ~childre
   | "user_save" -> <Yuka.Form action=Actions.user_save key on_ok>(body)</Yuka.Form>
   | "tag_save" -> <Yuka.Form action=Actions.tag_save key on_ok>(body)</Yuka.Form>
   | "dashboard_save" -> <Yuka.Form action=Actions.dashboard_save key on_ok>(body)</Yuka.Form>
-  | "span_save" -> <Yuka.Form action=Actions.span_save key on_ok run=Pending.run>(body)</Yuka.Form>
+  | "span_save" -> <Yuka.Form action=Actions.span_save key on_ok>(body)</Yuka.Form>
   | "settings" -> <Yuka.Form action=Actions.settings key on_ok>(body)</Yuka.Form>
   | "range_save" -> <Yuka.Form action=Actions.range_save key on_ok>(body)</Yuka.Form>
   | "entry_save" -> <Yuka.Form action=Actions.entry_save key on_ok>(body)</Yuka.Form>
